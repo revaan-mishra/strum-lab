@@ -10,7 +10,9 @@ My guitar folder had 233 videos, 84 PDFs and a stack of backing tracks. When a c
 
 That’s the loop I built Strum Lab around.
 
-[First practice session](#play-the-change) · [Run locally](#run-locally) · [Practice guide](docs/PRACTICE.md) · [Design notes](docs/UX-REVIEW.md)
+**[Download the portable studio](https://github.com/revaan-mishra/strum-lab/releases/download/studio/Strum-Lab.zip)** · [First practice session](#play-the-change) · [Run locally](#run-locally) · [Practice guide](docs/PRACTICE.md) · [Design notes](docs/UX-REVIEW.md)
+
+Unzip the download and open **index.html** in a desktop browser. Keep the folder together. You can play the starter songs without an account or installation.
 
 ## Play the change
 
