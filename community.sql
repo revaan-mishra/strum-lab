@@ -1,0 +1,26 @@
+-- Apply once in an independent Supabase pilot project. Never put a service key in the app.
+create table public.sl_posts(id uuid primary key default gen_random_uuid(), owner uuid not null default auth.uid() references auth.users on delete cascade, chart jsonb not null check(octet_length(chart::text)<100000), approved boolean not null default false, created timestamptz default now());
+create table public.sl_reports(post uuid references public.sl_posts on delete cascade, reporter uuid default auth.uid() references auth.users on delete cascade, primary key(post,reporter));
+create table public.sl_takes(id uuid primary key, owner uuid not null default auth.uid() references auth.users on delete cascade, recipient uuid not null references auth.users on delete cascade, chart jsonb not null check(octet_length(chart::text)<100000), bpm numeric not null, first_event int not null, last_event int not null, created timestamptz default now(), check(owner<>recipient));
+create table public.sl_comments(id uuid primary key default gen_random_uuid(), take uuid not null references public.sl_takes on delete cascade, author uuid not null default auth.uid() references auth.users on delete cascade, beat int not null check(beat>0),body text not null check(length(body) between 1 and 800), created timestamptz default now());
+alter table public.sl_posts enable row level security;
+alter table public.sl_reports enable row level security;
+alter table public.sl_takes enable row level security;
+alter table public.sl_comments enable row level security;
+revoke all on public.sl_posts,public.sl_reports,public.sl_takes,public.sl_comments from anon,authenticated;
+grant select,insert,delete on public.sl_posts,public.sl_takes,public.sl_comments to authenticated;
+grant insert on public.sl_reports to authenticated;
+create policy see_posts on public.sl_posts for select to authenticated using(approved or owner=auth.uid());
+create policy submit on public.sl_posts for insert to authenticated with check(owner=auth.uid() and not approved);
+create policy unpublish on public.sl_posts for delete to authenticated using(owner=auth.uid());
+create policy report on public.sl_reports for insert to authenticated with check(reporter=auth.uid());
+create policy read_takes on public.sl_takes for select to authenticated using(auth.uid() in (recipient,owner));
+create policy send_take on public.sl_takes for insert to authenticated with check(owner=auth.uid());
+create policy revoke_take on public.sl_takes for delete to authenticated using(owner=auth.uid());
+create policy read_comments on public.sl_comments for select to authenticated using(exists(select 1 from public.sl_takes t where t.id=take));
+create policy comment_take on public.sl_comments for insert to authenticated with check(author=auth.uid() and exists(select 1 from public.sl_takes t where t.id=take));
+create policy remove_comment on public.sl_comments for delete to authenticated using(author=auth.uid());
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('sl-private','sl-private',false,15000000,array['audio/webm','audio/mp4','audio/wav','audio/mpeg','audio/ogg','audio/x-wav']);
+create policy put_recording on storage.objects for insert to authenticated with check(bucket_id='sl-private' and split_part(name,'/',1)=auth.uid()::text);
+create policy get_recording on storage.objects for select to authenticated using(bucket_id='sl-private' and (split_part(name,'/',1)=auth.uid()::text or exists(select 1 from public.sl_takes t where t.owner::text||'/'||t.id::text=name and t.recipient=auth.uid())));
+create policy delete_recording on storage.objects for delete to authenticated using(bucket_id='sl-private' and split_part(name,'/',1)=auth.uid()::text);

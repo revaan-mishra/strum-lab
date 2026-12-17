@@ -1,0 +1,17 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pathToFileURL}=require('node:url'),path=require('node:path');
+(async()=>{const b=await chromium.launch({...(process.env.BUNDLED_BROWSER?{}:{channel:'chrome'}),args:['--enable-unsafe-swiftshader']});try{
+const p=await b.newPage({viewport:{width:1400,height:990},reducedMotion:'reduce'});p.setDefaultTimeout(7000)
+await p.goto(pathToFileURL(path.resolve('web/index.html')).href)
+await p.locator('.hero').screenshot({path:'docs/today.png'})
+await p.getByText('Open song').click()
+await p.locator('#tab1').click()
+await p.waitForFunction(()=>document.querySelector('#stringGuide')?.getAttribute('aria-label').startsWith('D '))
+await p.waitForTimeout(550)
+assert.equal(await p.locator('.noteCues rect').count(),4)
+assert.equal(await p.locator('button:has-text("Recorded changes")').count(),0)
+const a=await p.evaluate(()=>GuitarMotion.guide({name:'note',notes:[{s:0,f:0,m:38}]}).map(n=>n.pitch));assert.equal(a[0],'D')
+await p.screenshot({path:'docs/studio.png'})
+await p.locator('.stage').screenshot({path:'docs/chord.png'})
+await p.click('#whole');await p.waitForTimeout(300)
+await p.locator('.neck').screenshot({path:'docs/instrument.png'})
+}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})
