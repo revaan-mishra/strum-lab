@@ -2,7 +2,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
 (async()=>{const b=await chromium.launch({...(process.env.BUNDLED_BROWSER?{}:{channel:'chrome'}),args:['--enable-unsafe-swiftshader']});try{
 const p=await b.newPage({viewport:{width:1400,height:990},reducedMotion:'reduce'});p.setDefaultTimeout(7000)
 await p.goto(pathToFileURL(path.resolve('web/index.html')).href)
-await p.locator('.hero').screenshot({path:'docs/today.png'})
+await p.locator('.hero').screenshot({path:'node_modules/.showcase/starter.png'})
 await p.getByText('Open song').click()
 await p.locator('#tab1').click()
 await p.waitForFunction(()=>document.querySelector('#stringGuide')?.getAttribute('aria-label').startsWith('D '))

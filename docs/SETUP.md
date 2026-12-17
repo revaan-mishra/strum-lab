@@ -38,3 +38,7 @@ For optional macOS text recognition, run `swiftc Recognize.swift -o Recognize` w
 ### Credits
 
 The hands use [aduke’s photogrammetry scan](https://sketchfab.com/3d-models/hand-captured-with-diy-hand-scanner-a1893bc753ed4af4a18a3a5fedb20e43), cropped, mirrored, rigged and animated under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Full credits](../web/CREDITS.txt) include the skeletal reference, guitar samples and wood texture.
+
+## Regenerate the showcase
+
+After building, run `node scripts/showcase.cjs` with Chrome installed, then `python3 scripts/encode-showcase.py` with Pillow installed. The capture selects the bundled traditional study and Beethoven melody through Songs. It uses a fresh profile. The encoder times each frame to the score and creates static alternatives for reduced motion. The illustrated cover is a separate asset.
