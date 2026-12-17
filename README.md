@@ -1,55 +1,48 @@
+![Strum Lab — Golden Hour, a guitar study at 84 BPM](docs/social.png)
+
 # Strum Lab
 
-**I had 45 GB of guitar lessons on my Mac. What I wanted to practise was the half-second between G and D.**
+**A guitar practice studio for the space between chords.**
 
-![Strum Lab’s acoustic guitar with both hands in playing position](docs/instrument.png)
+A clean G and a clean D can still leave a gap in the music. Strum Lab lets you replay the change at half speed, trace each note on a 3D fretboard and hear whether the next chord lands on the beat.
 
-I’m [Revaan Mishra](https://github.com/revaan-mishra). I like the way a good game lets me replay a tricky stretch from a checkpoint. I wanted that same short trip from “I missed it” to “let me try again” with a guitar in my hands.
+[**Download the portable studio**](https://github.com/revaan-mishra/strum-lab/releases/download/studio/Strum-Lab.zip) · [Practice guide](docs/PRACTICE.md) · [Local setup](#run-locally) · [Release notes](CHANGELOG.md)
 
-My guitar folder had 233 videos, 84 PDFs and a stack of backing tracks. When a chord change broke the rhythm, I wanted to hear those two chords again, see where my fingers needed to land and play the change until I could stay in time.
+Unzip the download, keep the files together and open **index.html** in a desktop browser. The starter songs work offline without an account.
 
-That’s the loop I built Strum Lab around.
+## Golden Hour · G → D → Em → C
 
-**[Download the portable studio](https://github.com/revaan-mishra/strum-lab/releases/download/studio/Strum-Lab.zip)** · [First practice session](#play-the-change) · [Run locally](#run-locally) · [Practice guide](docs/PRACTICE.md) · [Design notes](docs/UX-REVIEW.md)
+Open **Golden Hour** from **Today**. Let the progression play once. On the second pass, listen for the lowest note of each chord.
 
-Unzip the download and open **index.html** in a desktop browser. Keep the folder together. You can play the starter songs without an account or installation.
+**The first change starts in the picking hand.** G uses all six strings. For D, the downstroke starts two strings later, on the open D. Even with every fingertip in place, catching the low E can muddy the change.
 
-## Play the change
+![Studio paused on D major. The low E and A strings are marked Skip. The four sounding notes are D, A, F sharp and D.](docs/chord.png)
 
-1. On **Today**, open **Golden Hour**. The first four chords are **G → D → Em → C**.
-2. Choose **Follow** to hear them at half speed. In **Loop & backing**, set the first event to **1** and the last to **2**.
-3. Play G and D until the first strum of D lands on the beat. Turn off **Notes**, then **Hands**. Can you still make the change?
-4. Bring back the whole progression. **Record** a pass and save it for comparison in **Progress**.
+*The small numbers beside the notes identify fingers. The highlighted tab column shows frets. On the G string, finger 1 presses fret 2 to sound A.*
 
-![Studio on D major, with lines from each sounding string to its pitch and a highlighted column of tablature](docs/chord.png)
+### A three-pass exercise
 
-## The smallest design decision took three attempts
-
-I put numbers on the fingertips. They covered the exact contact point I was trying to teach. I took them away. Now I could see the hand, but I couldn’t tell what it was playing.
-
-Look at the **G string** in the screenshot. One small movement has three different answers.
-
-| What am I looking for? | Answer | Where to look |
+| Pass | In Studio | Listen for |
 | --- | --- | --- |
-| Which finger? | **1** · index | Small circle beside the pitch |
-| Where does it land? | **2** · second fret | Highlighted tab column |
-| What should I hear? | **A** | Follow the line from the string |
+| **Find the bass** | Choose **Follow**. In **Loop & backing**, repeat events **1–2**. Play only the lowest note of each chord. | Low G alternating with open D, with no pause between them. |
+| **Bring in the chord** | Keep the loop running. Strum all six strings for G and the top four for D. | A clear F♯ on the thinnest string. A dull click can mean a neighbouring finger is touching it. |
+| **Leave the loop** | Restore the whole song. Switch to **Perform** and record a pass. | Does the beat stay steady through D and into Em? |
 
-The open D string gets a hollow ring. Low E and A say **Skip**. That leaves the fingertips visible while I’m learning the shape, and gives me a way to check the notes one at a time.
+**Progress** keeps takes of the same song together. Compare the first change in two recordings at the same tempo. A shorter silence before D is a useful sign of progress even when the speed hasn’t changed.
 
-## What happens between practice sessions
+## Build a practice set
 
-![Today in Strum Lab](docs/today.png)
+**Songs** accepts chord sheets, six-line tabs, Guitar Pro and MusicXML. Import a verse, check the timing and save the passage as a chart. The [import guide](docs/PRACTICE.md#bring-your-own-music) explains which details need a second look.
 
-I built [PROS](https://github.com/revaan-mishra/pros-app) to track progress across skills. For guitar, the most useful record of progress is often something I can hear. **Progress** lets me put two takes of the same song side by side. **Today** gives me a place to start again.
-
-**Songs** accepts written chords, tabs, Guitar Pro and MusicXML. With the local server running, **Learn** can search a folder of lessons and **Jam** can bring a backing track into practice. The [practice guide](docs/PRACTICE.md) covers imports, microphone setup and the limits of recognition.
+With the local server running, **Learn** indexes lessons and worksheets where they already live. **Jam** brings a backing track into the session. Try the same change against a drum groove, then return to **Today** for another session.
 
 ## Inside the instrument
 
-- [The timeline](engine.ts) uses 960 ticks per quarter note. The [player](app.tsx) uses musical position to coordinate sound, the highlighted tab and the guitar.
-- [The hand animation](web/guitar-motion.js) poses a rigged, textured hand scan. The public build generates the movements procedurally. Private guitarist captures and course footage stay out of the repository.
-- [The listening coach](web/coach.js) estimates pitch and timing. A microphone can hear an A in several places on the neck. The finger shown is a suggested way to play it. The app cannot verify which finger you used.
+[The timeline](engine.ts) divides each quarter note into 960 ticks. The [player](app.tsx) follows the same position for audio, moving tab and fretboard cues. Slowing the exercise gives the player more time between notes while keeping the pitches intact.
+
+[The listening coach](web/coach.js) estimates pitch and timing. The same A can sound on the second fret of the G string or the seventh fret of the D string. The diagram shows a suggested fingering. Audio alone cannot confirm the position used.
+
+The optional [hand demonstration](web/guitar-motion.js) uses a rigged scan and procedural movement. Private performance captures, lessons and recordings are excluded from this release.
 
 ## Run locally
 
