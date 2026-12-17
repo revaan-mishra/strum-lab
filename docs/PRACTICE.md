@@ -19,3 +19,24 @@ Songs supports text chords, plain six-line tabs, bracketed ChordPro symbols, Gui
 - Sheet recognition runs with the optional Mac helper. File imports inspect up to eight PDF pages. For other pages use Learn, drag over a diagram, choose Read selection, then Create exercise. Review the text. This is chord text recognition, not optical music transcription.
 - Older chart exports can be merged using the settings icon. The previous standalone studio remains separate. Its file-based browser storage cannot be read automatically from the Mac app. Export charts and lessons there first. A backup includes charts, history and bookmarks. Audio, recordings, OCR cache and personal media are not embedded. Download important takes separately.
 
+
+## Golden Hour · G → D → Em → C
+
+Open **Golden Hour** from **Today**. Let the progression play once. On the second pass, listen for the lowest note of each chord.
+
+**The first change starts in the picking hand.** G uses all six strings. For D, the downstroke starts two strings later, on the open D. Even with every fingertip in place, catching the low E can muddy the change.
+
+![Studio paused on D major. The low E and A strings are marked Skip. The four sounding notes are D, A, F sharp and D.](chord.png)
+
+*The small numbers beside the notes identify fingers. The highlighted tab column shows frets. On the G string, finger 1 presses fret 2 to sound A.*
+
+### A three-pass exercise
+
+| Pass | In Studio | Listen for |
+| --- | --- | --- |
+| **Find the bass** | Choose **Follow**. In **Loop & backing**, repeat events **1–2**. Play only the lowest note of each chord. | Low G alternating with open D, with no pause between them. |
+| **Bring in the chord** | Keep the loop running. Strum all six strings for G and the top four for D. | A clear F♯ on the thinnest string. A dull click can mean a neighbouring finger is touching it. |
+| **Leave the loop** | Restore the whole song. Switch to **Perform** and record a pass. | Does the beat stay steady through D and into Em? |
+
+**Progress** keeps takes of the same song together. Compare the first change in two recordings at the same tempo. A shorter silence before D is a useful sign of progress even when the speed hasn’t changed.
+
