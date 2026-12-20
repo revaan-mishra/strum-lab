@@ -1,0 +1,847 @@
+// The vertices and joint weights are exported from the Blender study.
+const V3 = THREE.Vector3,
+  v3 = (...x) => new V3(...x);
+class HandRig {
+  constructor(scene) {
+    const T = THREE;
+    this.root = new T.Group();
+    scene.add(this.root);
+
+    this.cam = new T.OrthographicCamera(-3.4, 3.4, 3.4, -3.4, 0.1, 70);
+    this.cam.position.set(14, 10, 7);
+    this.cam.up.set(0, 1, 0);
+    this.cam.lookAt(23.8, 1.24, 0);
+    this.right = new T.Group();
+    scene.add(this.right);
+    this.player = new GuitarMotion.Player(this.root, this.right);
+    const make = (g, color, x, y, z, parent = scene) => {
+      const mesh = new T.Mesh(
+        g,
+        new T.MeshStandardMaterial({ color, roughness: 0.47 }),
+      );
+      mesh.position.set(x, y, z);
+      parent.add(mesh);
+      mesh.receiveShadow = true;
+      return mesh;
+    };
+    // Rounded wooden plates and turned metal details share the instrument coordinate frame.
+    const plateShape = (path, depth, bevel) => {
+      const geo = new T.ExtrudeGeometry(path, {
+        depth,
+        bevelEnabled: true,
+        bevelSegments: 4,
+        bevelSize: bevel,
+        bevelThickness: bevel,
+        curveSegments: 24,
+      });
+      geo.rotateX(-Math.PI / 2);
+      return geo;
+    };
+    const cylinder = (r, y, h, x, z, color) => {
+      const a = make(new T.CylinderGeometry(r, r, h, 32), color, x, y, z);
+      a.material.metalness = 0.55;
+      a.material.roughness = 0.27;
+      a.castShadow = true;
+      return a;
+    };
+    const outline = new T.Shape();
+    outline.moveTo(0, 0);
+    outline.bezierCurveTo(0.16, 0.04, 0.63, 0.84, 0.53, 1.14);
+    outline.bezierCurveTo(0.41, 1.46, -0.41, 1.46, -0.53, 1.14);
+    outline.bezierCurveTo(-0.63, 0.84, -0.16, 0.04, 0, 0);
+    const pick = make(
+      new T.ExtrudeGeometry(outline, {
+        depth: 0.052,
+        bevelThickness: 0.014,
+        bevelSize: 0.015,
+        bevelSegments: 3,
+      }),
+      0xf1a038,
+      0,
+      0,
+      -0.026,
+      this.right,
+    );
+    pick.name = "Plectrum";
+    window.addEventListener("skinready", () => this.repaint?.(), {
+      once: true,
+    });
+    pick.castShadow = true;
+    const body = new T.BufferGeometry();
+    body.setAttribute(
+      "position",
+      new T.Float32BufferAttribute(Workshop.body.v, 3),
+    );
+    body.setIndex(Workshop.body.f);
+    body.computeVertexNormals();
+    const uv = [];
+    for (let i = 0; i < Workshop.body.v.length; i += 3)
+      uv.push(Workshop.body.v[i] / 21 + 0.5, Workshop.body.v[i + 2] / 15 + 0.5);
+    body.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    const wood = new T.TextureLoader().load(Workshop.wood, () =>
+      this.repaint?.(),
+    );
+    wood.colorSpace = T.SRGBColorSpace;
+    wood.anisotropy = 4;
+    const shell = make(body, 0xffe4bc, 26.8, -1.77, 0);
+    shell.material.map = wood;
+    shell.material.roughness = 0.36;
+    shell.material.bumpMap = wood;
+    shell.material.bumpScale = 0.016;
+    shell.material.side = T.DoubleSide;
+    const edge = [];
+    for (let i = 0; i < Workshop.body.v.length; i += 3) {
+      const [x, y, z] = Workshop.body.v.slice(i, i + 3);
+      if (y > 1.584 && Math.hypot(x + 3, z) > 2.6) edge.push(v3(x, -0.172, z));
+    }
+    if (edge.length >= 144) {
+      const line = new T.CatmullRomCurve3(edge.slice(0, 144), true);
+      if (line.getLength() < 80)
+        make(
+          new T.TubeGeometry(line, 300, 0.047, 8, true),
+          0xffdfaa,
+          26.8,
+          0,
+          0,
+        );
+    }
+    const inlay = make(
+      new T.CylinderGeometry(1.85, 1.85, 0.08, 96),
+      0x110905,
+      23.8,
+      -0.29,
+      0,
+    );
+
+    make(new T.CylinderGeometry(2.3, 2.3, 0.05, 80), 0x120b08, 23.8, -0.55, 0);
+    for (const [r, c, t] of [
+      [1.97, 0x26140c, 0.038],
+      [2.04, 0xfce5a8, 0.02],
+      [2.13, 0x341708, 0.054],
+      [2.22, 0xfce1ae, 0.026],
+      [2.31, 0x311713, 0.018],
+    ]) {
+      const ring = make(new T.TorusGeometry(r, t, 8, 128), c, 23.8, -0.165, 0);
+      ring.rotation.x = Math.PI / 2;
+    }
+    const bridge = new T.Shape();
+    bridge.moveTo(-0.6, -2.26);
+    bridge.bezierCurveTo(-0.73, -1, -0.74, 1, -0.6, 2.26);
+    bridge.lineTo(0.12, 2.26);
+    bridge.bezierCurveTo(0.18, 0.85, 1.1, 1.12, 1.06, 0);
+    bridge.bezierCurveTo(1.1, -1.12, 0.18, -0.85, 0.12, -2.26);
+    bridge.closePath();
+    const ebony = make(
+      plateShape(bridge, 0.19, 0.052),
+      0x331f17,
+      30.38,
+      -0.19,
+      0,
+    );
+    ebony.castShadow = true;
+    for (const z of [-1.85, 1.85])
+      cylinder(0.06, 0.055, 0.012, 30.14, z, 0xffe8b4);
+    make(new T.BoxGeometry(0.14, 0.22, 2.67), 0xf5e7c3, 30, 0.03, 0);
+    for (let i = 0; i < 6; i++) {
+      const z = (2.5 - i) * 0.41;
+      make(new T.SphereGeometry(0.087, 16, 10), 0xeee2c9, 30.67, 0.12, z);
+      const s = make(
+        new T.CylinderGeometry(0.026 - i * 0.003, 0.026 - i * 0.003, 30.66, 10),
+        i < 3 ? 0xdba558 : 0xeee9dc,
+        15.33,
+        0.135,
+        z,
+      );
+      s.rotation.z = Math.PI / 2;
+      s.material.metalness = 0.39;
+      s.castShadow = true;
+      s.name = "wire" + i;
+    }
+    const guard = new T.Shape();
+    guard.moveTo(21, -2.7);
+    guard.bezierCurveTo(26, -2.4, 26, -0.35, 28.2, -1.6);
+    guard.bezierCurveTo(29, -4.5, 24, -5.2, 21, -2.7);
+    const plate = make(new T.ShapeGeometry(guard), 0x21110d, 0, -0.135, 0);
+    plate.rotation.x = Math.PI / 2;
+    plate.material.side = T.DoubleSide;
+    const crown = new T.Shape();
+    crown.moveTo(-0.05, -1.32);
+    crown.bezierCurveTo(-0.56, -1.32, -0.35, -1.52, -1, -1.51);
+    crown.lineTo(-4.55, -1.64);
+    crown.bezierCurveTo(-4.99, -1.66, -5.03, -1.38, -4.91, -0.96);
+    crown.bezierCurveTo(-4.68, -0.36, -5.18, -0.2, -5.18, 0);
+    crown.bezierCurveTo(-5.18, 0.2, -4.68, 0.36, -4.91, 0.96);
+    crown.bezierCurveTo(-5.03, 1.38, -4.99, 1.66, -4.55, 1.64);
+    crown.lineTo(-1, 1.51);
+    crown.bezierCurveTo(-0.35, 1.52, -0.56, 1.32, -0.05, 1.32);
+    crown.closePath();
+    const head = make(plateShape(crown, 0.39, 0.065), 0x603620, 0, -0.54, 0);
+    head.material.map = wood;
+    head.material.map.wrapS = head.material.map.wrapT = T.RepeatWrapping;
+    const veneer = make(plateShape(crown, 0.05, 0.018), 0x805541, 0, -0.102, 0);
+    veneer.material.map = wood;
+    veneer.material.roughness = 0.39;
+    const headUV = veneer.geometry.attributes.uv;
+    for (let i = 0; i < headUV.count; i++)
+      headUV.setXY(
+        i,
+        0.5 + headUV.getX(i) * 0.065,
+        0.5 + headUV.getY(i) * 0.084,
+      );
+    const diamond = new T.Shape();
+    diamond.moveTo(-0.43, 0);
+    diamond.lineTo(0, 0.205);
+    diamond.lineTo(0.43, 0);
+    diamond.lineTo(0, -0.205);
+    diamond.closePath();
+    make(plateShape(diamond, 0.009, 0.004), 0xffdf9f, -4.32, -0.031, 0);
+    for (const x of [-0.74, -3.83])
+      cylinder(0.061, -0.02, 0.016, x, 0, 0xfad4a0);
+    for (const z of [-1, 1]) {
+      const border = new T.CatmullRomCurve3([
+        v3(-0.36, -0.036, z * 1.25),
+        v3(-1, -0.035, z * 1.4),
+        v3(-4.46, -0.035, z * 1.53),
+        v3(-4.8, -0.035, z * 1.4),
+        v3(-4.78, -0.035, z * 0.72),
+      ]);
+      make(new T.TubeGeometry(border, 45, 0.014, 6, false), 0xd6ac74, 0, 0, 0);
+    }
+    for (let i = 0; i < 6; i++) {
+      const x = -1 - Math.min(i, 5 - i) * 1.48,
+        z = i < 3 ? 1 : -1;
+      make(
+        new T.CylinderGeometry(0.169, 0.169, 0.34, 24),
+        0xb89359,
+        x,
+        0.07,
+        z,
+      );
+      const shaft = make(
+        new T.CylinderGeometry(0.087, 0.087, 0.87, 24),
+        0xc5a16b,
+        x,
+        -0.26,
+        z * 1.77,
+      );
+      shaft.rotation.x = Math.PI / 2;
+      shaft.material.metalness = 0.62;
+      const key = make(
+        new T.SphereGeometry(1, 32, 16),
+        0xedd8af,
+        x,
+        -0.26,
+        z * 2.13,
+      );
+      key.scale.set(0.39, 0.155, 0.24);
+      key.rotation.z = 0.22;
+      key.material.roughness = 0.31;
+      for (let j = 0; j < 3; j++) {
+        const winding = make(
+          new T.TorusGeometry(0.187, 0.018, 0.0 + 7, 32),
+          0xd5b67e,
+          x,
+          0.049 + j * 0.04,
+          z,
+        );
+        winding.rotation.x = Math.PI / 2;
+      }
+      const washer = make(
+        new T.CylinderGeometry(0.275, 0.275, 0.05, 32),
+        0xd5bf93,
+        x,
+        -0.032,
+        z,
+      );
+      washer.material.metalness = 0.68;
+      make(
+        new T.CylinderGeometry(0.11, 0.11, 0.036, 24),
+        0x625038,
+        x,
+        0.253,
+        z,
+      );
+      const a = v3(0, 0.13, (2.5 - i) * 0.41),
+        b = v3(x, 0.14, z),
+        d = b.clone().sub(a);
+      const s = make(
+        new T.CylinderGeometry(0.02, 0.02, d.length(), 8),
+        0xe5c687,
+        ...a.lerp(b, 0.5).toArray(),
+      );
+      s.quaternion.setFromUnitVectors(v3(0, 1, 0), d.normalize());
+    }
+  }
+  pose(neck, e) {
+    this.player.prepare(neck, e);
+    this.started = performance.now();
+    neck.renderer.domElement.dataset.grip = this.player.to ? e.name : "diagram";
+    this.duration = 260;
+  }
+  animate(neck, age) {
+    this.root.visible = !!(neck.hands && this.player.to);
+    this.right.visible = neck.hands;
+    const time =
+      neck.still || !this.player.now
+        ? 1
+        : (performance.now() - this.started) / this.duration;
+    this.player.move(neck.still ? 1 : (this.phase ?? time));
+    this.player.strike(neck, neck.strokeTime ? age : 1);
+  }
+  draw(neck, w, h) {
+    if (!neck.hands || neck.full) return;
+    const r = neck.renderer,
+      size = Math.floor(Math.min(h * 0.91, w * 0.248)),
+      x = w - size - 9,
+      y = Math.floor((h - size) / 2);
+    r.setScissorTest(true);
+    r.setScissor(x, y, size, size);
+    r.setViewport(x, y, size, size);
+    r.render(neck.scene, this.cam);
+    r.setScissorTest(false);
+    r.setViewport(0, 0, w, h);
+  }
+}
+class LiveNeck {
+  constructor() {
+    const T = THREE,
+      c = element("neck"),
+      layer = element("floating");
+    this.markers = [];
+
+    this.tags = [];
+    this.layer = layer;
+    this.cueLayer = document.createElementNS(
+      "http://www.w3.org/2000/svg",
+      "svg",
+    );
+    this.cueLayer.setAttribute("class", "noteCues");
+    this.cueLayer.setAttribute("aria-hidden", "true");
+    layer.append(this.cueLayer);
+    this.cues = true;
+    this.dirty = true;
+    this.yaw = -0.045;
+    this.tilt = 0.32;
+    this.scene = new T.Scene();
+    this.cam = new T.PerspectiveCamera(30, 2, 0.1, 150);
+    this.renderer = new T.WebGLRenderer({
+      canvas: c,
+      alpha: true,
+      antialias: true,
+    });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const scene = this.scene;
+    const mat = (color, metalness = 0.1, roughness = 0.45) =>
+      new T.MeshStandardMaterial({ color, metalness, roughness });
+    const mesh = (geo, material, x, y, z) => {
+      const m = new T.Mesh(geo, material);
+      m.position.set(x, y, z);
+      scene.add(m);
+      return m;
+    };
+    const box = (x, y, z, w, h, d, m) =>
+      mesh(new T.BoxGeometry(w, h, d), m, x, y, z);
+    const metal = mat(0xe2dcd0, 0.48, 0.22),
+      ivory = mat(0xffedd4),
+      walnut = mat(0x553229);
+    const tex = document.createElement("canvas");
+    tex.width = 2048;
+    tex.height = 256;
+    const g = tex.getContext("2d");
+    g.fillStyle = "#37221b";
+    g.fillRect(0, 0, 2048, 256);
+    let rand = 12;
+    const rnd = () => (rand = (rand * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 2300; i++) {
+      const y = rnd() * 257,
+        x = rnd() * 2150 - 500;
+      g.strokeStyle = rnd() > 0.4 ? "#1d0e0b30" : "#e8ac7013";
+      g.lineWidth = 0.2 + rnd() * 1.7;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.bezierCurveTo(x + 220, y + 3, x + 340, y - 3, x + 800, y + rnd() * 3);
+      g.stroke();
+    }
+    const wood = mat(0xffffff, 0, 0.72);
+    wood.map = new T.CanvasTexture(tex);
+    wood.map.colorSpace = T.SRGBColorSpace;
+    wood.map.anisotropy = 8;
+    wood.bumpMap = wood.map;
+    wood.bumpScale = 0.008;
+    this.x = (f) => 30 * (1 - 2 ** (-f / 12));
+    this.z = (i) => (2.5 - i) * 0.41;
+    const len = this.x(20) + 0.32;
+    const profile = new T.Shape();
+    profile.moveTo(-1.325, -0.18);
+    profile.bezierCurveTo(-1.32, -0.94, 1.32, -0.94, 1.325, -0.18);
+    profile.closePath();
+    const back = new T.ExtrudeGeometry(profile, {
+      depth: len - 0.32,
+      bevelEnabled: false,
+      curveSegments: 32,
+    });
+    back.rotateY(Math.PI / 2);
+    mesh(back, walnut, 0, 0, 0);
+    box(len / 2 - 0.3, -0.115, 0, len, 0.23, 2.69, wood);
+    for (const s of [-1, 1])
+      box(len / 2 - 0.3, -0.128, 1.348 * s, len, 0.065, 0.024, ivory);
+
+    box(-0.065, 0.039, 0, 0.16, 0.19, 2.71, ivory);
+    const tag = (text, x, y, z, cls = "") => {
+      const el = document.createElement("span");
+      el.className = "tag3 " + cls;
+      el.textContent = text;
+      layer.append(el);
+      const rec = { el, pt: new T.Vector3(x, y, z) };
+      this.tags.push(rec);
+      return rec;
+    };
+    for (let f = 1; f <= 20; f++) {
+      let x = this.x(f),
+        mid = (x + this.x(f - 1)) / 2;
+      const fret = mesh(
+        new T.CylinderGeometry(0.029, 0.029, 2.66, 12),
+        metal,
+        x,
+        0.019,
+        0,
+      );
+      fret.rotation.x = Math.PI / 2;
+      if ([3, 5, 7, 9, 12, 15, 17, 19, 21, 24].includes(f))
+        for (const z of f % 12 ? [0] : [-0.79, 0.79])
+          mesh(
+            new T.CylinderGeometry(0.088, 0.088, 0.012, 24),
+            mat(0xe8d7b1),
+            mid,
+            0.004,
+            z,
+          );
+      let number = tag(f, mid, 0, 1.62);
+      number.fret = f;
+    }
+
+    this.orbs = [];
+
+    for (let i = 0; i < 6; i++) {
+      let dot = mesh(
+        new T.SphereGeometry(0.188, 32, 20),
+        new T.MeshStandardMaterial({
+          color: 0xffc368,
+          emissive: 0x8b5016,
+          roughness: 0.24,
+        }),
+        0,
+        0.21,
+        this.z(i),
+      );
+      this.orbs.push({
+        dot,
+
+        from: 0,
+        to: 0,
+      });
+    }
+    scene.add(new T.HemisphereLight(0xfff9ed, 0x8796af, 1.25));
+    for (const [x, y, z, tint, power] of [
+      [3, 7, -3, 0xffedcf, 0.94],
+      [-5, 3, 6, 0xcaeaff, 1.25],
+    ]) {
+      let light = new T.DirectionalLight(tint, power);
+      light.position.set(x, y, z);
+      scene.add(light);
+    }
+    this.extension = new T.Group();
+    scene.add(this.extension);
+    const high = box(
+      (this.x(20) + this.x(24)) / 2,
+      -0.115,
+      0,
+      this.x(24) - this.x(20) + 0.18,
+      0.23,
+      2.69,
+      wood,
+    );
+    this.extension.add(high);
+    for (let f = 21; f <= 24; f++) {
+      const fret = mesh(
+        new T.CylinderGeometry(0.029, 0.029, 2.66, 12),
+        metal,
+        this.x(f),
+        0.019,
+        0,
+      );
+      fret.rotation.x = Math.PI / 2;
+      this.extension.add(fret);
+      tag(f, (this.x(f) + this.x(f - 1)) / 2, 0, 1.62).fret = f;
+    }
+    this.rig = new HandRig(scene);
+    this.rig.repaint = () => {
+      this.dirty = true;
+      this.render();
+    };
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.type = T.PCFSoftShadowMap;
+    for (const x of scene.children) if (x.isMesh) x.receiveShadow = true;
+    const sun = new T.DirectionalLight(0xffebd9, 1.68);
+    sun.position.set(8, 18, -6);
+    sun.target.position.set(14, 0, 0);
+    scene.add(sun, sun.target);
+    sun.castShadow = true;
+    Object.assign(sun.shadow.camera, {
+      left: -21,
+      right: 21,
+      top: 12,
+      bottom: -12,
+      far: 60,
+    });
+    sun.shadow.mapSize.set(2048, 1024);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.008;
+    sun.shadow.radius = 3;
+    this.front = false;
+    this.zoom = 1;
+    this.hands = true;
+    this.left = 0;
+    this.right = this.x(6);
+    this.start = 0;
+    this.end = 6;
+    this.observer = new ResizeObserver(() => {
+      this.dirty = true;
+      this.render();
+    });
+    this.observer.observe(c);
+    let drag = null;
+    c.onpointerdown = (ev) => {
+      c.setPointerCapture(ev.pointerId);
+      drag = [ev.clientX, ev.clientY, this.yaw, this.tilt];
+    };
+    c.onpointermove = (ev) => {
+      if (!drag) return;
+      this.onRotate?.();
+      this.yaw = Music.clamp(
+        drag[2] - (ev.clientX - drag[0]) * 0.005,
+        -0.61,
+        0.61,
+      );
+      this.tilt = Music.clamp(
+        drag[3] + (ev.clientY - drag[1]) * 0.006,
+        0,
+        0.95,
+      );
+      this.dirty = true;
+      if (!this.dragFrame)
+        this.dragFrame = requestAnimationFrame(() => {
+          this.dragFrame = 0;
+          this.render();
+        });
+    };
+    c.onpointercancel = () => (drag = null);
+    c.onpointerup = (ev) => {
+      if (drag && Math.hypot(ev.clientX - drag[0], ev.clientY - drag[1]) < 6) {
+        const rect = c.getBoundingClientRect(),
+          cast = new T.Raycaster(),
+          hit = new T.Vector3();
+        cast.setFromCamera(
+          new T.Vector2(
+            (((ev.clientX - rect.left) / rect.width) * 2 - 1) *
+              (c.parentElement.classList.contains("reverse") ? -1 : 1),
+            1 - (2 * (ev.clientY - rect.top)) / rect.height,
+          ),
+          this.cam,
+        );
+        if (
+          cast.ray.intersectPlane(
+            new T.Plane(new T.Vector3(0, 1, 0), -0.13),
+            hit,
+          ) &&
+          Math.abs(hit.z) < 1.33
+        ) {
+          const i = Music.clamp(Math.round(2.5 - hit.z / 0.41), 0, 5);
+          this.onTap?.(i);
+        }
+      }
+      drag = null;
+    };
+  }
+  drawCues(w, h, cam) {
+    const svg = this.cueLayer;
+    svg.style.display = this.cues ? "block" : "none";
+    if (!this.cues) return;
+    const stamp = [
+      w,
+      h,
+      this.yaw,
+      this.tilt,
+      this.front,
+      this.full,
+      this.zoom,
+      this.hands,
+    ].join("/");
+    if (stamp === this.cueStamp && this.cueEvent === this.last) return;
+    this.cueStamp = stamp;
+    this.cueEvent = this.last;
+    svg.replaceChildren();
+    const add = (tag, attrs, text) => {
+      const el = document.createElementNS(svg.namespaceURI, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+      if (text) el.textContent = text;
+      svg.append(el);
+      return el;
+    };
+    const right =
+      w - (this.hands && !this.full ? Math.min(h * 0.91, w * 0.248) + 16 : 0);
+    const guide = GuitarMotion.guide(this.last);
+    const points = this.last.notes
+      .map((n) => {
+        const p = v3(
+          n.f ? GuitarMotion.fretX(this, this.last, n) : this.left - 0.24,
+          0.165,
+          this.z(n.s),
+        ).project(cam);
+        return {
+          s: n.s,
+          x: ((1 + p.x) * w) / 2,
+          y: ((1 - p.y) * h) / 2,
+          ...guide[n.s],
+          open: n.f === 0,
+        };
+      })
+      .filter((p) => p.x > 6 && p.x < right - 6 && p.y > 6 && p.y < h - 6)
+      .sort((a, b) => a.x - b.x || a.y - b.y);
+    if (!points.length) return;
+    const future = this.next,
+      upcoming = future ? GuitarMotion.guide(future) : [];
+    const shared = (n) =>
+      this.last.notes.some(
+        (m) =>
+          m.s === n.s &&
+          m.f === n.f &&
+          guide[m.s].finger === upcoming[n.s]?.finger,
+      );
+    if (future && !this.full && future.name !== this.last.name) {
+      for (const n of future.notes) {
+        if (
+          !n.f ||
+          shared(n) ||
+          this.last.notes.some((m) => m.s === n.s && m.f === n.f)
+        )
+          continue;
+        const p = v3(
+          GuitarMotion.fretX(this, future, n),
+          0.165,
+          this.z(n.s),
+        ).project(cam);
+        const x = ((1 + p.x) * w) / 2,
+          y = ((1 - p.y) * h) / 2;
+        if (x > 10 && x < right - 10 && y > 10 && y < h - 10)
+          add("circle", {
+            cx: x,
+            cy: y,
+            r: w < 600 ? 5 : 8,
+            stroke: "#9bd2ff",
+            "stroke-width": 1.6,
+            fill: "#69b8fa33",
+            "stroke-dasharray": "3 2",
+          });
+      }
+    }
+    for (const p of points) {
+      const anchored =
+        future &&
+        future.name !== this.last.name &&
+        future.notes.some((n) => n.s === p.s && shared(n));
+      const color = anchored ? "#a5e5c3" : "#ffd398",
+        r = this.full ? 4 : w < 600 ? 6 : 8;
+      add("circle", {
+        cx: p.x,
+        cy: p.y,
+        r: p.open ? 4 : r,
+        fill: p.open ? "#10130e" : color,
+        stroke: p.open ? color : "#302018",
+        "stroke-width": 1.2,
+        "data-string": p.s,
+      });
+      if (p.finger && !this.full)
+        add(
+          "text",
+          {
+            x: p.x,
+            y: p.y + 0.5,
+            "text-anchor": "middle",
+            "dominant-baseline": "central",
+            "font-size": w < 600 ? 9 : 11,
+            fill: "#201810",
+            "font-weight": "bold",
+          },
+          String(p.finger),
+        );
+    }
+  }
+  set(event, next, defer = false) {
+    if (this.next !== next) this.cueEvent = null;
+    this.next = next;
+    const ns = event.notes.filter((n) => n.f > 0).map((n) => n.f);
+    let end = Math.max(...ns, 0),
+      start = Math.min(...ns, 24);
+    this.start = end <= 6 ? 0 : Math.max(0, Math.min(start - 2, end - 5));
+    this.end = Math.min(24, Math.max(this.start + 6, end + 1));
+    this.extension.visible = this.end > 20;
+    this.left = this.x(this.start);
+    this.right = this.x(this.end);
+    this.startTime = performance.now();
+    this.orbs.forEach((rec, i) => {
+      const current = event.notes.find((n) => n.s === i);
+      rec.fretted = !!current?.f;
+      if (rec.fretted)
+        rec.dot.position.x = GuitarMotion.fretX(this, event, current);
+    });
+    if (this.last !== event) {
+      if (this.prepared !== event) {
+        this.rig.phase = null;
+        this.rig.pose(this, event);
+      } else {
+        this.rig.phase = 1;
+        this.rig.player.move(1);
+      }
+      this.prepared = null;
+    }
+    this.rig.player.low = event.notes[0]?.s ?? 0;
+    this.rig.player.high = event.notes.at(-1)?.s ?? 5;
+    this.last = event;
+    this.dirty = true;
+    if (!defer) this.render();
+  }
+  render() {
+    const c = this.renderer.domElement,
+      w = c.clientWidth,
+      h = c.clientHeight;
+    if (!w || !h || !this.last) return;
+    const age = (performance.now() - this.startTime) / 1000;
+    const moving = Math.min(
+      (performance.now() - (this.rig.started || 0)) / 1000,
+      age,
+      (performance.now() - (this.strokeTime || this.startTime)) / 1000,
+    );
+    if (!this.dirty && moving > 0.6) return;
+    this.dirty = false;
+    if (this.w !== w || this.h !== h) {
+      this.w = w;
+      this.h = h;
+      this.renderer.setSize(w, h, false);
+    }
+    const cam = this.cam,
+      ratio = w / h,
+      dist =
+        (Math.max(
+          6.5,
+          (this.right - this.left + (this.hands ? 5.7 : 3.25)) / ratio,
+        ) *
+          1.866) /
+        this.zoom;
+    cam.aspect = ratio;
+    cam.updateProjectionMatrix();
+    const mid =
+      (this.left + this.right) / 2 -
+      0.38 +
+      (this.hands ? (this.front ? -1.46 : 1.46) : 0);
+    cam.position.set(
+      mid + Math.sin(this.yaw) * dist,
+      dist * Math.cos(this.tilt),
+      dist * Math.sin(this.tilt) + 0.00001,
+    );
+    cam.up.set(0, 0, this.front ? 1 : -1);
+    cam.lookAt(mid, 0, -0.45);
+    if (this.full) {
+      const d =
+        Math.max(16.5, 44 / ratio) *
+        (1.88 + 0.45 * Math.abs(this.yaw) + 0.16 * this.tilt);
+      cam.position.set(
+        16 + d * Math.sin(this.yaw),
+        d * Math.cos(this.tilt),
+        d * Math.sin(this.tilt),
+      );
+      cam.lookAt(16, 0, 0);
+    }
+    cam.updateMatrixWorld();
+    this.drawCues(w, h, cam);
+    if (this.cues && this.strokeTime && this.hitRange && !this.still) {
+      const elapsed = performance.now() - this.strokeTime,
+        [first, last] = this.hitRange;
+      for (const badge of this.cueLayer.querySelectorAll(
+        "circle[data-string]",
+      )) {
+        const s = Number(badge.dataset.string),
+          age =
+            elapsed -
+            Math.abs(first - s) *
+              (this.strikeSpacing != null
+                ? this.strikeSpacing * 1000
+                : this.dir === "u"
+                  ? 8
+                  : 12);
+        const played =
+          this.dir !== "x" &&
+          (!this.hitStrings || this.hitStrings.includes(s)) &&
+          s >= Math.min(first, last) &&
+          s <= Math.max(first, last) &&
+          age >= 0 &&
+          age < 190;
+        badge.classList.toggle("sounded", played);
+      }
+    }
+    const demonstrated = this.hands && this.rig.player.to;
+    this.orbs.forEach(({ dot, fretted }) => {
+      dot.visible = fretted && !demonstrated && !this.cues;
+    });
+    let previousX = -Infinity;
+    for (let t of this.tags) {
+      t.el.style.display = this.full ? "none" : "";
+      if (t.fret) {
+        t.el.hidden = t.fret <= this.start || t.fret > this.end || this.full;
+        t.el.classList.toggle(
+          "usedFret",
+          this.last.notes.some((n) => n.f === t.fret),
+        );
+      }
+      if (t.el.hidden) continue;
+      let p = t.pt.clone().project(cam);
+      const px = ((p.x + 1) * w) / 2,
+        py = ((1 - p.y) * h) / 2;
+      const limit = this.hands ? w - Math.min(h * 0.91, w * 0.248) - 17 : w;
+      if (this.cues && (py < 34 || py > h - 34)) {
+        t.el.style.display = "none";
+        continue;
+      }
+      if (px < 12 || px > limit - 12 || py < 11 || py > h - 11) {
+        t.el.style.display = "none";
+        continue;
+      }
+      if (Math.abs(px - previousX) < 26) {
+        t.el.style.display = "none";
+        continue;
+      }
+      previousX = px;
+      t.el.style.left = px + "px";
+      t.el.style.top = ((1 - p.y) * h) / 2 + "px";
+    }
+    c.parentElement.classList.toggle("picking", this.hands && !this.full);
+    this.rig.animate(
+      this,
+      this.still
+        ? 1
+        : (performance.now() - (this.strokeTime || this.startTime)) / 1000,
+    );
+    this.renderer.shadowMap.needsUpdate =
+      !this.shadowFrame || performance.now() - this.shadowFrame > 72;
+    if (this.renderer.shadowMap.needsUpdate)
+      this.shadowFrame = performance.now();
+    this.renderer.render(this.scene, cam);
+    this.rig.draw(this, w, h);
+    if (!this.still && !this.transport && moving < 0.405 && !this.raf)
+      this.raf = requestAnimationFrame(() => {
+        this.raf = 0;
+        this.render();
+      });
+  }
+}

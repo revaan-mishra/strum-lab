@@ -1,0 +1,26 @@
+{
+  "name": "strum-lab",
+  "private": true,
+  "scripts": {
+    "build": "esbuild app.tsx --bundle --minify --legal-comments=linked --outfile=web/app.js",
+    "test": "tsc --noEmit && node checks.cjs && node --test tests/rig.cjs tests/performance.cjs tests/surface.cjs",
+    "test:ui": "node ui-review.cjs && node tests/workflow.cjs",
+    "start": "python3 server.py --open",
+    "check:privacy": "node scripts/privacy.cjs",
+    "test:local": "python3 tests/local.py"
+  },
+  "dependencies": {
+    "@coderline/alphatab": "1.5.0",
+    "lucide-react": "0.468.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@playwright/cli": "latest",
+    "@types/react": "18.3.20",
+    "@types/react-dom": "18.3.6",
+    "esbuild": "0.25.5",
+    "prettier": "3.5.3",
+    "typescript": "5.8.3"
+  }
+}

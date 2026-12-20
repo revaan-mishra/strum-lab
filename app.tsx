@@ -1,0 +1,607 @@
+import React, { useState as state, useEffect as effect } from "react";
+
+import {
+  AudioLines,
+  Play,
+  Repeat2,
+  Settings2,
+  Plus,
+  Music2,
+  BookOpen,
+  Disc3,
+  Sun,
+  ArrowUpRight,
+  X,
+  Download,
+  Upload,
+  Guitar,
+  Menu,
+} from "lucide-react";
+
+import {
+  Song,
+  catalog,
+  starter,
+  warm,
+  timeline,
+  getLegacy,
+  fromLesson,
+} from "./engine";
+
+import { read, write } from "./storage";
+
+import { quality, identity } from "./engine";
+
+import { createRoot } from "react-dom/client";
+
+import { Online } from "./Search";
+
+import { Studio } from "./Studio";
+
+import { LibraryView } from "./LibraryView";
+
+import { Editor } from "./Editor";
+
+import { Clip } from "./Clip";
+import { $, saveFile, useSaved, Find } from "./shared";
+
+const pages = ["Home", "Songs", "Studio", "Library"],
+  icons = [Sun, Music2, Guitar, BookOpen];
+const legacy = [
+  "strum-lab-studio.1",
+  "strum-lab.practice.v2",
+  "strum.playalong.1",
+];
+try {
+  if (!read("sl-before-score", null) && localStorage.getItem("sl-current"))
+    write("sl-before-score", {
+      current: read("sl-current", null),
+      songs: read("sl-songs", []),
+    });
+  if (!read("sl-backup", null))
+    write(
+      "sl-backup",
+      Object.fromEntries(legacy.map((k) => [k, read(k, null)])),
+    );
+} catch {}
+const valid = (s: any) => {
+  try {
+    timeline(s);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const art = (i: number) => (
+  <div className={"cover c" + (i % 5)}>
+    <Disc3 size={25} />
+  </div>
+);
+function App() {
+  const [page, go] = state("Home"),
+    [songs, setSongs] = useSaved(
+      "sl-songs",
+      getLegacy(read("sl-backup", {})).filter(valid),
+    ),
+    [current, select] = useSaved("sl-current", starter),
+    [history, log] = useSaved("sl-history", []),
+    [book, mark] = useSaved("sl-marks", []);
+  const [library, setLib] = state<any[]>([]),
+    [info, setInfo] = state("Reading your Guitar folder…"),
+    [edit, setEdit] = state<Song | null>(null),
+    [query, search] = state(""),
+    [initial, setInitial] = state<any>({}),
+    [drawer, toggle] = state(false),
+    [back, setBack] = state<any>(null),
+    [notice, say] = state("");
+  const all: Song[] = [...songs, ...catalog],
+    song = valid(current)
+      ? (!current.id &&
+          !current.version &&
+          !current.patterns &&
+          catalog.find(
+            (c) =>
+              c.text === current.text &&
+              c.name === current.name &&
+              c.speed === current.speed &&
+              c.by === current.by &&
+              !current.track &&
+              !current.capo,
+          )) ||
+        current
+      : starter;
+  function scan() {
+    if (location.hostname !== "127.0.0.1") {
+      setInfo("Use the Mac app to connect your Guitar folder.");
+      return;
+    }
+    setInfo("Reading your Guitar folder…");
+    fetch("/library")
+      .then((r) => r.json())
+      .then((l) => {
+        setLib(l);
+        setInfo(
+          l.length
+            ? new Set(l.map((a: any) => a.course)).size +
+                " collections · " +
+                l.length +
+                " resources"
+            : "No files found in Downloads/Guitar.",
+        );
+      })
+      .catch(() => setInfo("Open the Mac app to connect your Guitar folder."));
+  }
+  effect(scan, []);
+  effect(() => {
+    const dismiss = (e: any) => {
+      if (e.type === "keydown" && e.key !== "Escape") return;
+
+      if (e.type === "keydown" || !e.target.closest("header")) toggle(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", dismiss);
+    };
+  }, []);
+  effect(() => {
+    if (notice) {
+      const t = setTimeout(() => say(""), 5500);
+      return () => clearTimeout(t);
+    }
+  }, [notice]);
+  function nav(p: string) {
+    if (p !== "Studio") {
+      setInitial({});
+      setBack(null);
+    }
+    toggle(false);
+    search("");
+    go(p);
+    window.scrollTo(0, 0);
+  }
+  function open(s: Song, opts: any = {}) {
+    if (!valid(s))
+      return say("This arrangement needs editing before playback.");
+    if (!opts.limit) {
+      select(s);
+    }
+    setInitial({ ...opts, id: Date.now() });
+    setBack(opts.back || null);
+    nav("Studio");
+  }
+  function store(s: Song) {
+    timeline(s);
+    const previous = songs.find(
+      (v: Song) => identity(v) === identity(edit || s),
+    );
+    const item = {
+      ...s,
+      id: previous?.id || crypto.randomUUID(),
+      version: Date.now(),
+    };
+    setSongs([item, ...songs.filter((v: Song) => v !== previous)]);
+    setEdit(null);
+    open(item);
+  }
+  function append(entry: any) {
+    log((prev: any[]) => [entry, ...prev]);
+  }
+  const events = timeline(song).events;
+  const recent = Array.from(
+    new Map<string, Song>(
+      [...history]
+        .reverse()
+        .filter((h) => valid(h.song))
+        .map((h) => [identity(h.song), h.song]),
+    ).values(),
+  )
+    .reverse()
+    .slice(0, 4);
+  const changeAt = events.findIndex(
+    (e, i) => i >= 1 && events[i - 1].name !== e.name,
+  );
+  const resume = read("sl-resume", {}),
+    saved =
+      resume.id === identity(song) &&
+      resume.version === song.version &&
+      events[resume.index]
+        ? resume.index
+        : 0;
+  const lastSection = timeline(song).sections.find(
+    (s) => s.start <= saved && s.end >= saved,
+  )?.name;
+  const matches = all.filter((s) =>
+    (s.name + " " + s.by + " " + s.text)
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  const add = () =>
+    setEdit({ name: "", by: "", text: "", speed: 80, meter: 4, unit: 4 });
+  async function restore(file: File) {
+    try {
+      const d = JSON.parse(await file.text()),
+        arr = Array.isArray(d)
+          ? d
+          : d.version === 2 && Array.isArray(d.list)
+            ? d.list.map(fromLesson)
+            : d.songs;
+      if (!Array.isArray(arr) || !arr.every(valid))
+        throw Error("Choose a Strum Lab chart export.");
+      setSongs([
+        ...songs,
+        ...arr.filter(
+          (s: Song) => !songs.some((v: Song) => identity(s) === identity(v)),
+        ),
+      ]);
+      if (
+        d.format === "SL2" &&
+        Array.isArray(d.history) &&
+        d.history.every((h: any) => valid(h.song))
+      )
+        log([
+          ...history,
+          ...d.history.filter(
+            (h: any) => !history.some((v: any) => v.id === h.id),
+          ),
+        ]);
+      if (d.format === "SL2" && Array.isArray(d.marks))
+        mark([
+          ...book,
+          ...d.marks.filter((h: any) => !book.some((v: any) => v.id === h.id)),
+        ]);
+      say("Backup merged. Existing songs kept.");
+    } catch (e) {
+      say(e.message);
+    }
+  }
+  return (
+    <>
+      <header>
+        <div className="top">
+          <button className="brand" onClick={() => nav("Home")}>
+            <AudioLines size={31} strokeWidth={2.4} />
+            Strum Lab
+          </button>
+          <nav aria-label="Main" className={drawer ? "shown" : ""}>
+            {pages.map((p, i) => {
+              const Icon = icons[i];
+              return (
+                <button
+                  key={p}
+                  aria-current={page === p ? "page" : undefined}
+                  className={page === p ? "active" : ""}
+                  onClick={() => {
+                    nav(p);
+                  }}
+                >
+                  <Icon size={17} />
+                  {p}
+                </button>
+              );
+            })}
+          </nav>
+          <button
+            className="mobile"
+            aria-label="Menu"
+            aria-expanded={drawer}
+            onClick={() => toggle(!drawer)}
+          >
+            <Menu />
+          </button>
+          <button
+            title="Local data and backups"
+            aria-label="Settings"
+            onClick={() => $("settings").showModal()}
+          >
+            <Settings2 size={21} />
+          </button>
+        </div>
+      </header>
+      <main className={page === "Studio" ? "wide" : ""}>
+        {page === "Home" && (
+          <>
+            <form
+              className="homeSearch"
+              onSubmit={(e) => {
+                e.preventDefault();
+                nav("Songs");
+                search(query);
+              }}
+            >
+              <Find
+                q={query}
+                set={search}
+                text="Find a song, artist or exercise"
+              />
+              <button className="primary">Search</button>
+            </form>
+            {query.trim() &&
+              matches.slice(0, 4).map((s) => (
+                <button
+                  key={identity(s)}
+                  className="entry line"
+                  onClick={() => open(s)}
+                >
+                  {s.name}{" "}
+                  <em>
+                    {s.by} · {quality(s)}
+                  </em>
+                </button>
+              ))}
+
+            <div className="hero">
+              <div className="eyebrow">
+                <span className="dot" />{" "}
+                {history.length
+                  ? "Pick up where you left off"
+                  : "Your first session"}
+              </div>
+              <h2>{song.name}</h2>
+              <p>
+                {song.by} <i /> {song.speed} BPM <i /> {quality(song)}
+                {saved ? " · " + lastSection : ""}
+              </p>
+              <div className="chords">
+                {events
+                  .filter((e, i) => !i || events[i - 1].name !== e.name)
+                  .slice(0, 4)
+                  .map((e, i) => (
+                    <b key={i}>{e.name}</b>
+                  ))}
+              </div>
+              <button
+                className="primary"
+                onClick={() =>
+                  open(song, {
+                    index: saved,
+                    speed: saved ? resume.speed : 100,
+                  })
+                }
+              >
+                <Play size={16} fill="currentColor" />{" "}
+                {saved ? "Resume · " + events[saved].name : "Open song"}
+              </button>
+              <button className="plain" onClick={() => open(song)}>
+                Start over
+              </button>
+            </div>
+            <div className="drills">
+              <button
+                onClick={() =>
+                  open(song, {
+                    lo: Math.max(0, changeAt - 1),
+                    hi: changeAt < 1 ? events.length - 1 : changeAt,
+                    speed: 65,
+                    loop: true,
+                  })
+                }
+              >
+                <Repeat2 />
+                Practise a change
+              </button>
+              <button
+                onClick={() =>
+                  open(song, {
+                    rhythm: true,
+                    click: true,
+                    speed: 75,
+                    loop: true,
+                  })
+                }
+              >
+                <AudioLines />
+                Focus on rhythm
+              </button>
+              <button onClick={() => open(warm, { speed: 75, loop: true })}>
+                <Guitar />
+                Warm up
+              </button>
+            </div>
+            <div className="columns">
+              <section>
+                <h3>{recent.length ? "Recently played" : "Start here"}</h3>
+                {(recent.length ? recent : catalog.slice(2, 6)).map((s, i) => (
+                  <button
+                    className="entry line"
+                    key={identity(s)}
+                    onClick={() => open(s)}
+                  >
+                    {art(i)}
+                    <span className="grow">
+                      {s.name}
+                      <em>
+                        {s.by} · {quality(s)}
+                      </em>
+                    </span>
+                    <Play size={16} />
+                  </button>
+                ))}
+              </section>
+              <aside>
+                <h3>Practice history</h3>
+                {!history.length && (
+                  <p>
+                    Play a passage to start your history. Your progress stays in
+                    this browser.
+                  </p>
+                )}
+                {history.slice(0, 5).map((h) => (
+                  <div key={h.id} className="line">
+                    <button className="entry" onClick={() => open(h.song)}>
+                      {h.song.name}
+                      <em>
+                        {Math.round(h.bpm)} BPM · {Math.round(h.seconds)}s ·{" "}
+                        {new Date(h.id).toLocaleDateString()}
+                      </em>
+                    </button>
+                    {h.key && <Clip id={h.key} />}
+                  </div>
+                ))}
+                <button className="link" onClick={() => nav("Library")}>
+                  Open library →
+                </button>
+              </aside>
+            </div>
+          </>
+        )}
+        {page === "Songs" && (
+          <>
+            <div className="heading">
+              <h1>Songs</h1>
+              <button className="primary" onClick={add}>
+                <Plus /> Add song
+              </button>
+            </div>
+            <Online query={query} search={search} open={open} edit={setEdit} />
+            <div className="row wrap">
+              <p>My library · {matches.length}</p>
+              <div className="tools" hidden={!query.trim()}>
+                {["Songsterr", "Ultimate Guitar"].map((n, i) => (
+                  <a
+                    key={n}
+                    target="_blank"
+                    rel="noreferrer"
+                    href={
+                      (i
+                        ? "https://www.ultimate-guitar.com/search.php?search_type=title&value="
+                        : "https://www.songsterr.com/?pattern=") +
+                      encodeURIComponent(query)
+                    }
+                  >
+                    {n} <ArrowUpRight size={15} />
+                  </a>
+                ))}
+              </div>
+            </div>
+            {!matches.length && (
+              <div className="emptyState">
+                No saved songs match “{query}”.{" "}
+                <button onClick={() => search("")}>Show all songs</button>
+              </div>
+            )}
+            {matches.map((s, i) => (
+              <div className="row line" key={i}>
+                <button className="entry grow" onClick={() => open(s)}>
+                  {art(i)}
+                  <span className="grow">
+                    {s.name}
+                    <em>
+                      {s.by} · {s.speed} BPM · {quality(s)}
+                      {s.capo ? " · Capo " + s.capo : ""}
+                    </em>
+                  </span>
+                  <Play size={17} />
+                </button>
+                <button onClick={() => setEdit({ ...s })}>
+                  {songs.includes(s) ? "Edit" : "Adapt"}
+                </button>
+                {songs.includes(s) && (
+                  <button
+                    aria-label={"Remove " + s.name}
+                    onClick={() => {
+                      if (confirm("Remove " + s.name + " from your shelf?")) {
+                        setSongs(songs.filter((v: Song) => v !== s));
+                        if (identity(s) === identity(song)) select(starter);
+                      }
+                    }}
+                  >
+                    <X size={17} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </>
+        )}
+        {page === "Studio" && (
+          <Studio
+            key={initial.id}
+            {...{ song, initial, open, append, say, library, back, setBack }}
+            edit={() => setEdit({ ...song })}
+          />
+        )}
+        {page === "Library" && (
+          <LibraryView
+            key={page}
+            {...{
+              library,
+              info,
+              scan,
+              mark,
+              book,
+              open,
+              song,
+              say,
+              add,
+              setEdit,
+            }}
+            jam={false}
+          />
+        )}
+      </main>
+      {edit && <Editor item={edit} close={() => setEdit(null)} save={store} />}
+      <dialog id="settings" aria-label="Your data">
+        <div className="row">
+          <h3>Your data</h3>
+          <button
+            aria-label="Close settings"
+            onClick={() => $("settings").close()}
+          >
+            <X />
+          </button>
+        </div>
+        <p>
+          Songs, takes and progress stay in this browser. Backups include
+          charts, bookmarks and practice results. Download recordings
+          individually from Home.
+        </p>
+        <details>
+          <summary>Credits</summary>
+          <p>
+            Hand scan by aduke, CC BY 4.0. Guitar samples by Frank Wen, FluidR3
+            GM via MIDI.js Soundfonts, CC BY 3.0. Wood by Poly Haven, CC0.
+          </p>
+        </details>
+        <div className="tools wrap">
+          <button
+            className="outline"
+            onClick={() =>
+              saveFile("Strum-Lab.json", {
+                format: "SL2",
+                songs,
+                history,
+                marks: book,
+                legacy: read("sl-backup", {}),
+              })
+            }
+          >
+            <Download /> Export backup
+          </button>
+          <label className="btn">
+            <Upload /> Merge backup
+            <input
+              hidden
+              type="file"
+              accept=".json"
+              onChange={(e) => {
+                if (e.target.files[0]) restore(e.target.files[0]);
+                $("settings").close();
+              }}
+            />
+          </label>
+        </div>
+        <p>
+          Using an earlier version? Export its charts and merge the JSON here.
+          Your original studio remains available separately.
+        </p>
+      </dialog>
+      {notice && (
+        <button aria-live="polite" className="toast" onClick={() => say("")}>
+          {notice} <X size={15} />
+        </button>
+      )}
+    </>
+  );
+}
+createRoot($("root")).render(<App />);

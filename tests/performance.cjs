@@ -1,0 +1,369 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { test } = require("node:test");
+
+const root = path.resolve(__dirname, "..");
+global.element = () => null;
+for (const name of ["music", "coach", "charts"]) {
+  vm.runInThisContext(
+    fs.readFileSync(path.join(root, "web", name + ".js"), "utf8"),
+  );
+}
+
+const {
+  catalog,
+  fromLesson,
+  scoreFile,
+  timeline,
+  ticks,
+} = require("../engine.ts");
+const { compile, scheduler } = require("../performance.ts");
+
+const beat = ticks;
+const arrangement = (text, fields = {}) => ({
+  name: "Timing fixture",
+  by: "Strum Lab tests",
+  patterns: undefined,
+  text,
+  unit: 1,
+  meter: 4,
+  speed: 120,
+  ...fields,
+});
+const closeTo = (actual, expected) => {
+  assert.ok(
+    Math.abs(actual - expected) < 1e-8,
+    `Expected ${expected}, got ${actual}`,
+  );
+};
+const attacks = ({ strokes }) =>
+  strokes.map(({ tick, dir, hits, end, index }) => [
+    tick,
+    dir,
+    hits.map(({ s, f }) => [s, f]),
+    end,
+    index,
+  ]);
+
+test("the third beat stays silent and the click keeps its score phase when trimmed", () => {
+  const song = arrangement("G/4 D/4", { patterns: ["d-du-udu", "d-du-udu"] });
+  const { events } = timeline(song);
+  const from = 2 * beat;
+  const to = 4 * beat;
+  const score = compile(song, events, "Score", from, to);
+
+  assert.deepEqual(
+    score.strokes.map(({ tick, dir }) => [tick, dir]),
+    [
+      [2.5 * beat, "u"],
+      [3 * beat, "d"],
+      [3.5 * beat, "u"],
+    ],
+  );
+  assert.deepEqual(
+    score.clicks.map(({ tick, accent }) => [tick, Boolean(accent)]),
+    [
+      [2 * beat, false],
+      [3 * beat, false],
+    ],
+  );
+
+  const offbeat = compile(song, events, "Score", 2.5 * beat, to);
+  assert.deepEqual(
+    offbeat.clicks.map(({ tick }) => tick),
+    [3 * beat],
+  );
+});
+
+test("the scheduler emits 100 loops with stable attacks, releases, and clicks at three rates", () => {
+  const song = arrangement("G/4 D/4", { patterns: ["d-du-udu", "d-du-udu"] });
+  const { events } = timeline(song);
+  const from = 2 * beat;
+  const to = 4 * beat;
+  const baseline = compile(song, events, "Score", from, to);
+  const loops = 100;
+  const origin = 0.5;
+
+  for (const rate of [0.5, 0.75, 1]) {
+    const score = compile(song, events, "Score", from, to, rate);
+    assert.deepEqual(attacks(score), attacks(baseline));
+    assert.deepEqual(score.clicks, baseline.clicks);
+    const secondsPerBeat = 60 / (song.speed * rate);
+    closeTo(score.span, 2 * secondsPerBeat);
+    const hits = [];
+    const clicks = [];
+    const advance = scheduler(
+      score,
+      origin,
+      true,
+      (stroke, time, until) => hits.push({ stroke, time, until }),
+      (click, time) => clicks.push({ click, time }),
+    );
+
+    // The scheduler looks ahead 130 ms. Stop polling before it can queue pass 101.
+    for (let now = 0; now < origin + loops * score.span - 0.135; now += 0.023) {
+      advance(now);
+    }
+
+    assert.equal(hits.length, loops * 3);
+    assert.equal(clicks.length, loops * 2);
+    for (let loop = 0; loop < loops; loop++) {
+      const start = origin + loop * 2 * secondsPerBeat;
+      for (const [index, offset] of [0.5, 1, 1.5].entries()) {
+        const { stroke, time, until } = hits[loop * 3 + index];
+        assert.equal(stroke.tick, from + offset * beat);
+        assert.equal(stroke.dir, ["u", "d", "u"][index]);
+        closeTo(time, start + offset * secondsPerBeat);
+        closeTo(until, start + (offset + 0.5) * secondsPerBeat);
+      }
+      for (const offset of [0, 1]) {
+        const { click, time } = clicks[loop * 2 + offset];
+        assert.equal(click.tick, from + offset * beat);
+        assert.equal(click.accent, false);
+        closeTo(time, start + offset * secondsPerBeat);
+      }
+    }
+  }
+});
+
+test("the D grip is held through the last pickup before moving to A", () => {
+  const chart = Music.presets.find(({ id }) => id === "upbeat-pickup");
+  const song = fromLesson({ chart });
+  const { events } = timeline(song);
+  const score = compile(song, events);
+  const pickup = score.strokes.find(({ tick }) => tick === 3.5 * beat);
+  const downbeat = score.strokes.find(({ tick }) => tick === 4 * beat);
+  const move = score.moves.find(({ index }) => index === 1);
+
+  assert.equal(pickup.dir, "u");
+  assert.equal(pickup.index, 0);
+  assert.deepEqual(
+    pickup.hits.map(({ s }) => s),
+    [5, 4, 3, 2],
+  );
+  assert.equal(downbeat.index, 1);
+  assert.equal(downbeat.dir, "d");
+  assert.ok(move.start > pickup.tick);
+  assert.ok(move.end > move.start);
+  assert.ok(move.end <= downbeat.tick);
+});
+
+test("a held note keeps its written duration and a rest stays silent", () => {
+  const song = arrangement("-/0.5 1:0/0.5 G/3 -/1 D/1");
+  const { events } = timeline(song);
+  const score = compile(song, events);
+
+  assert.deepEqual(
+    score.strokes.map(({ tick, end, index }) => [tick, end, index]),
+    [
+      [0.5 * beat, beat, 1],
+      [beat, 4 * beat, 2],
+      [5 * beat, 6 * beat, 4],
+    ],
+  );
+  assert.deepEqual(
+    score.strokes[0].hits.map(({ s, f }) => [s, f]),
+    [[5, 0]],
+  );
+});
+
+test("House of the Rising Sun gets a picked 6/8 part on Score", () => {
+  const song = catalog.find(({ name }) => name === "House of the Rising Sun");
+  const { events } = timeline(song);
+  const score = compile(song, events);
+  const firstBar = score.strokes.filter(({ tick }) => tick < 3 * beat);
+
+  assert.equal(song.meter, 6);
+  assert.equal(song.denominator, 8);
+  assert.deepEqual(
+    firstBar.map(({ tick }) => tick),
+    [0, 0.5, 1, 1.5, 2, 2.5].map((n) => n * beat),
+  );
+  assert.ok(
+    firstBar.every(({ dir, hits }) => dir === "p" && hits.length === 1),
+  );
+  assert.ok(new Set(firstBar.map(({ hits }) => hits[0].s)).size >= 3);
+  assert.deepEqual(
+    score.clicks
+      .filter(({ tick }) => tick <= 3 * beat)
+      .map(({ tick, accent }) => [tick, Boolean(accent)]),
+    [
+      [0, true],
+      [0.5 * beat, false],
+      [beat, false],
+      [1.5 * beat, false],
+      [2 * beat, false],
+      [2.5 * beat, false],
+      [3 * beat, true],
+    ],
+  );
+});
+
+test("MusicXML preserves a 6/8 pickup, rest, and written tempo change", async () => {
+  global.alphaTab = require("../web/alphaTab.min.js");
+  global.window = { alphaTab };
+  const xml = fs.readFileSync(
+    path.join(__dirname, "fixtures", "pickup-6-8.musicxml"),
+  );
+  const song = await scoreFile(new File([xml], "pickup-6-8.musicxml"));
+  const { events, total } = timeline(song);
+  const score = compile(song, events);
+
+  assert.equal(song.meter, 6);
+  assert.equal(song.denominator, 8);
+  assert.equal(song.pickup, beat / 2);
+  assert.deepEqual(
+    score.clicks.map(({ tick }) => tick),
+    [0, 0.5, 1, 1.5, 2, 2.5, 3].map((n) => n * beat),
+  );
+  assert.deepEqual(
+    score.clicks.filter(({ accent }) => accent).map(({ tick }) => tick),
+    [beat / 2],
+  );
+  assert.deepEqual(
+    attacks(score).map(([tick, , hits, end]) => [tick, hits, end]),
+    [
+      [0, [[5, 0]], beat / 2],
+      [1.5 * beat, [[5, 3]], 3.5 * beat],
+    ],
+  );
+  closeTo(score.secondsAt(beat / 2) - score.secondsAt(0), 1 / 3);
+  closeTo(score.secondsAt(total) - score.secondsAt(beat / 2), 1.5);
+  closeTo(score.tickAt(score.secondsAt(1.5 * beat)), 1.5 * beat);
+});
+
+test("the complete syncopated pickup study preserves all seven pickups and the ending chord", () => {
+  const song = catalog.find(({ name }) => name === "Syncopated pickups");
+  const { events, total } = timeline(song);
+  const score = compile(song, events);
+
+  assert.deepEqual(
+    events.map(({ name }) => name),
+    ["D", "A", "Em", "G", "D", "A", "Em", "D"],
+  );
+  assert.equal(total, 32 * beat);
+  for (const [bar, event] of events.entries()) {
+    const expectedBeats = bar === 7 ? [0] : [0, 1.5, 2, 3.5];
+    const strokes = score.strokes.filter(({ index }) => index === bar);
+    assert.deepEqual(
+      strokes.map(({ tick }) => tick),
+      expectedBeats.map((offset) => event.tick + offset * beat),
+    );
+    assert.deepEqual(
+      strokes.map(({ dir }) => dir),
+      bar === 7 ? ["d"] : ["d", "u", "d", "u"],
+    );
+    for (const { dir, hits } of strokes) {
+      const strings = event.notes.map(({ s }) => s);
+      assert.deepEqual(
+        hits.map(({ s }) => s),
+        dir === "u" ? strings.reverse() : strings,
+      );
+    }
+  }
+  assert.equal(score.strokes.at(-1).end, total);
+  assert.deepEqual(
+    score.clicks.filter(({ accent }) => accent).map(({ tick }) => tick),
+    events.map(({ tick }) => tick),
+  );
+});
+
+test("Ode to Joy schedules every written pluck and release at 50%, 75%, and 100% speed", () => {
+  const song = catalog.find(({ name }) => name === "Ode to Joy");
+  const { events, total } = timeline(song);
+  assert.equal(events.length, 30);
+  assert.equal(total, 32 * beat);
+  for (const rate of [0.5, 0.75, 1]) {
+    const score = compile(song, events, "Score", 0, total, rate);
+    const origin = 0.5;
+    const secondsPerBeat = 60 / (song.speed * rate);
+    const hits = [];
+    const clicks = [];
+    const advance = scheduler(
+      score,
+      origin,
+      false,
+      (stroke, time, until) => hits.push({ stroke, time, until }),
+      (click, time) => clicks.push({ click, time }),
+    );
+    for (let now = 0; now < origin + score.span + 0.5; now += 0.023) {
+      advance(now);
+    }
+
+    assert.equal(hits.length, 30);
+    for (const [index, event] of events.entries()) {
+      const { stroke, time, until } = hits[index];
+      assert.equal(stroke.dir, "p");
+      assert.deepEqual(stroke.hits, event.notes);
+      closeTo(time, origin + (event.tick / beat) * secondsPerBeat);
+      closeTo(until, time + (event.duration / beat) * secondsPerBeat);
+    }
+    assert.equal(clicks.length, 32);
+    for (const [index, { click, time }] of clicks.entries()) {
+      assert.equal(click.tick, index * beat);
+      assert.equal(click.accent, index % 4 === 0);
+      closeTo(time, origin + index * secondsPerBeat);
+    }
+  }
+});
+
+test("plain 3/4 accents the first of three quarter-note beats and keeps chord holds", () => {
+  const song = arrangement("G D", { meter: 3, unit: 3 });
+  const { events } = timeline(song);
+  const score = compile(song, events);
+  assert.deepEqual(
+    score.clicks.map(({ tick, accent }) => [tick, accent]),
+    [
+      [0, true],
+      [beat, false],
+      [2 * beat, false],
+      [3 * beat, true],
+      [4 * beat, false],
+      [5 * beat, false],
+    ],
+  );
+  assert.deepEqual(
+    score.strokes.map(({ tick, end, dir }) => [tick, end, dir]),
+    [
+      [0, 3 * beat, "d"],
+      [3 * beat, 6 * beat, "d"],
+    ],
+  );
+});
+
+test("a tie across a MusicXML barline extends its release without a second attack", async () => {
+  global.alphaTab = require("../web/alphaTab.min.js");
+  global.window = { alphaTab };
+  const fixture = fs.readFileSync(
+    path.join(__dirname, "fixtures", "pickup-6-8.musicxml"),
+    "utf8",
+  );
+  const tied = fixture
+    .replace(
+      "<duration>1</duration>",
+      '<duration>1</duration><tie type="start"/>',
+    )
+    .replace("<notations>", '<notations><tied type="start"/>')
+    .replace("<rest/>", "<pitch><step>E</step><octave>4</octave></pitch>")
+    .replace(
+      "<duration>2</duration>",
+      '<duration>2</duration><tie type="stop"/>',
+    )
+    .replace(
+      "<type>quarter</type>",
+      '<type>quarter</type><notations><tied type="stop"/><technical><string>1</string><fret>0</fret></technical></notations>',
+    );
+  const song = await scoreFile(new File([tied], "tied-pickup.musicxml"));
+  const { events } = timeline(song);
+  const score = compile(song, events);
+
+  assert.deepEqual(
+    attacks(score).map(([tick, , hits, end]) => [tick, hits, end]),
+    [
+      [0, [[5, 0]], 1.5 * beat],
+      [1.5 * beat, [[5, 3]], 3.5 * beat],
+    ],
+  );
+});

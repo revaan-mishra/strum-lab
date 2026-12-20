@@ -1,0 +1,836 @@
+// Guitar coordinates: X nut -> bridge, Y above strings, Z treble -> bass.
+// The scan is registered to the instrument bind skeleton in assets/scan.py.
+const GuitarMotion = (() => {
+  const T = THREE,
+    V = (...q) => new T.Vector3(...q),
+    M = () => new T.Matrix4(),
+    clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)),
+    smooth = (x) => {
+      x = clamp(x);
+      return x * x * x * (10 + x * (-15 + 6 * x));
+    };
+  const rest = [
+    [
+      [-1, -0.6, 1.44],
+      [-1.8, -0.97, 2.21],
+      [-2.58, -1.58, 3.44],
+      [-3.02, -1.99, 4.26],
+    ],
+    [
+      [-1.2, 0.07, 4.23],
+      [-1.42, -0.03, 5.31],
+      [-1.54, -0.31, 6.26],
+      [-1.67, -0.62, 7.22],
+    ],
+    [
+      [-0.12, 0.04, 4.24],
+      [0, 0, 5.64],
+      [0.04, -0.25, 6.71],
+      [0.11, -0.49, 7.76],
+    ],
+    [
+      [0.72, 0.13, 3.98],
+      [1.02, 0.11, 5.18],
+      [1.21, -0.12, 6.18],
+      [1.47, -0.35, 7.2],
+    ],
+    [
+      [1.53, 0.07, 3.62],
+      [1.82, -0.11, 4.5],
+      [2, -0.3, 5.06],
+      [2.26, -0.58, 5.78],
+    ],
+  ].map((c) => c.map((p) => V(...p)));
+  const lengths = rest.map((c) => c.slice(1).map((v, i) => v.distanceTo(c[i])));
+  function basis(a, b, across = V(1, 0, 0)) {
+    const d = b.clone().sub(a).normalize(),
+      y = d.clone().cross(across).normalize(),
+      x = y.clone().cross(d);
+    return M().makeBasis(x, y, d).setPosition(a);
+  }
+  const bind = [
+    M(),
+    ...rest.flatMap((c) => c.slice(1).map((b, i) => basis(c[i], b))),
+  ];
+  // Smooth the bone influences along actual surface edges, never across neighbouring fingers.
+  const weights =
+    Workshop.blenderWeights ||
+    (() => {
+      const w = Workshop.v.map(([x, y, z, f, t, , , , mix]) => {
+        const a = new Float32Array(16);
+        a[0] = 1 - mix;
+        const k = clamp(t - 0.5, 0, 2),
+          lo = Math.floor(k),
+          s = smooth((k - lo - 0.19) / 0.62);
+        a[1 + f * 3 + lo] += mix * (1 - s);
+        if (lo < 2) a[2 + f * 3 + lo] += mix * s;
+        return a;
+      });
+      const adj = w.map(() => new Set());
+      for (let i = 0; i < Workshop.f.length; i += 3)
+        for (let j = 0; j < 3; j++) {
+          const a = Workshop.f[i + j],
+            b = Workshop.f[i + ((j + 1) % 3)];
+          adj[a].add(b);
+          adj[b].add(a);
+        }
+      for (let n = 0; n < 2; n++) {
+        const src = w.map((a) => a.slice());
+        adj.forEach((arr, i) => {
+          if (!arr.size) return;
+          for (let k = 0; k < 16; k++) {
+            let s = 0;
+            for (const j of arr) s += src[j][k];
+            w[i][k] = src[i][k] * 0.46 + (0.54 * s) / arr.size;
+          }
+        });
+      }
+      return w.map((a) => {
+        const ids = Array.from(a.keys())
+            .sort((x, y) => a[y] - a[x])
+            .slice(0, 4),
+          sum = ids.reduce((s, i) => s + a[i], 0);
+        return [ids, ids.map((i) => a[i] / sum)];
+      });
+    })();
+  let complexion, relief, rough;
+  const capture = globalThis.guitarCapture || {};
+  function sample(track, t, column) {
+    const f = clamp(t) * (track.length - 1),
+      a = Math.floor(f),
+      b = Math.min(a + 1, track.length - 1);
+    const value = (i) => (column === undefined ? track[i] : track[i][column]);
+    const filtered = (i) =>
+      i === 0 || i === track.length - 1
+        ? value(i)
+        : 0.25 * value(i - 1) + 0.5 * value(i) + 0.25 * value(i + 1);
+    const l = filtered(a),
+      r = filtered(b),
+      u = f - a;
+    const m = a ? (r - filtered(a - 1)) * 0.5 : 0,
+      n = b < track.length - 1 ? (filtered(b + 1) - l) * 0.5 : 0;
+    return (
+      l + (r - l) * u * u * (3 - 2 * u) + u * (1 - u) * ((1 - u) * m - u * n)
+    );
+  }
+  function residual(clip, t, i) {
+    const f = clamp(t) * 40,
+      k = Math.floor(f);
+    const point = (j) => V(...clip.offset[j][i]);
+    const filtered = (j) =>
+      j === 0 || j === 40
+        ? V()
+        : point(j)
+            .multiplyScalar(0.5)
+            .addScaledVector(point(j - 1), 0.25)
+            .addScaledVector(point(j + 1), 0.25);
+    return filtered(k)
+      .lerp(filtered(Math.min(k + 1, 40)), f - k)
+      .multiplyScalar(0.046);
+  }
+  function rig(parent, picking = false) {
+    const g = new T.BufferGeometry();
+    g.setAttribute(
+      "position",
+      new T.Float32BufferAttribute(
+        Workshop.v.flatMap((p, id) => {
+          const point = V(...p.slice(0, 3));
+          // Register the scanned finger pads to the distal segments of the fretting rig.
+          if (!picking) {
+            for (const [i, delta] of [
+              [3, 0.313],
+              [4, 0.361],
+            ]) {
+              const [bones, weight] = weights[id],
+                slot = bones.indexOf(i * 3 + 3);
+              if (slot < 0) continue;
+              const axis = rest[i][3].clone().sub(rest[i][2]).normalize();
+              const along = point.clone().sub(rest[i][2]).dot(axis);
+              point.addScaledVector(
+                axis,
+                weight[slot] *
+                  delta *
+                  smooth((along + 0.25) / (lengths[i][2] + 0.025)),
+              );
+            }
+          }
+          return point.toArray();
+        }),
+        3,
+      ),
+    );
+    g.setAttribute(
+      "skinIndex",
+      new T.Uint16BufferAttribute(
+        weights.flatMap((p) => p[0]),
+        4,
+      ),
+    );
+    g.setAttribute(
+      "skinWeight",
+      new T.Float32BufferAttribute(
+        weights.flatMap((p) => p[1]),
+        4,
+      ),
+    );
+    g.setIndex(Workshop.f);
+    g.computeVertexNormals();
+    // Split only UV seams, not every triangle.
+    const surface = new T.BufferGeometry(),
+      ids = [],
+      uv = [],
+      lookup = new Map();
+    const triangles = Workshop.f.map((id, i) => {
+      const u = Workshop.uv[i * 2],
+        v = Workshop.uv[i * 2 + 1],
+        key = id + "/" + u + "/" + v;
+      if (!lookup.has(key)) {
+        lookup.set(key, ids.length);
+        ids.push(id);
+        uv.push(u, v);
+      }
+      return lookup.get(key);
+    });
+    surface.setIndex(triangles);
+    for (const [name, attr] of Object.entries(g.attributes)) {
+      const n = attr.itemSize,
+        values = new attr.array.constructor(ids.length * n);
+      ids.forEach((id, i) =>
+        values.set(attr.array.subarray(id * n, id * n + n), i * n),
+      );
+      surface.setAttribute(name, new T.BufferAttribute(values, n));
+    }
+    surface.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    if (typeof document !== "undefined" && !complexion) {
+      complexion = new T.TextureLoader().load(Workshop.skin, () =>
+        window.dispatchEvent(new Event("skinready")),
+      );
+      complexion.colorSpace = T.SRGBColorSpace;
+      complexion.anisotropy = 8;
+    }
+    // Per-finger corrective relief follows extensor paths on the back of the hand.
+    surface.morphTargetsRelative = true;
+    surface.morphAttributes.position = rest.slice(1).map(([knuckle]) => {
+      const arr = new Float32Array(ids.length * 3);
+      ids.forEach((id, k) => {
+        const [x, y, z] = Workshop.v[id],
+          t = clamp(z / knuckle.z);
+        if (y < -0.14 || z < 0 || t >= 1) return;
+        const lateral = (x - knuckle.x * (0.44 + 0.56 * t)) / 0.16;
+        arr[k * 3 + 1] =
+          0.058 *
+          Math.exp(-lateral * lateral) *
+          Math.sin(Math.PI * t) *
+          smooth((y + 0.14) / 0.31);
+      });
+      return new T.Float32BufferAttribute(arr, 3);
+    });
+    const mesh = new T.SkinnedMesh(
+      surface,
+      new T.MeshPhysicalMaterial({
+        color: 0xfff8f5,
+        map: complexion || null,
+        roughness: 0.69,
+        normalMap: relief || null,
+        normalScale: new T.Vector2(0.22, 0.22),
+        roughnessMap: rough || null,
+        sheen: 0.14,
+        sheenColor: 0xff956c,
+        sheenRoughness: 0.72,
+        side: T.DoubleSide,
+      }),
+    );
+    // Warm grazing light approximates shallow scattering in thin skin.
+    mesh.material.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
+        float edgeGlow=pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
+        outgoingLight+=diffuseColor.rgb*vec3(.19,.052,.027)*edgeGlow;
+        #include <opaque_fragment>`,
+      );
+    };
+    const bones = bind.map((m, i) => {
+      const b = new T.Bone();
+      b.name = i
+        ? ["Thumb", "Index", "Middle", "Ring", "Little"][
+            Math.floor((i - 1) / 3)
+          ] +
+          "." +
+          (((i - 1) % 3) + 1)
+        : "Wrist";
+      b.matrixAutoUpdate = false;
+      b.matrix.copy(m);
+      mesh.add(b);
+      return b;
+    });
+    mesh.bind(
+      new T.Skeleton(
+        bones,
+        bind.map((m) => m.clone().invert()),
+      ),
+      M(),
+    );
+    mesh.frustumCulled = false;
+    mesh.castShadow = mesh.receiveShadow = true;
+    parent.add(mesh);
+    const sleeve = new T.Group();
+    mesh.add(sleeve);
+    // Continuous elliptical cuff and tapered forearm, centred on the wrist cross sections.
+    const rings = [
+      [-1.29, 0.86, 0.75],
+      [-1.31, 1.13, 1.01],
+      [-1.37, 1.23, 1.1],
+      [-1.48, 1.26, 1.14],
+      [-2.16, 1.29, 1.22],
+      [-2.24, 1.28, 1.21],
+      [-2.3, 1.32, 1.25],
+      [-2.46, 1.4, 1.29],
+      [-3.9, 1.49, 1.53],
+      [-6, 1.61, 1.61],
+      [-12, 1.85, 1.83],
+      [-29, 2, 2],
+    ];
+    const points = [],
+      faces = [],
+      colors = [];
+    rings.forEach(([z, rx, ry], i) => {
+      const tint = new T.Color(i < 6 ? 0x394441 : 0x222e2b);
+      for (let j = 0; j < 48; j++) {
+        const a = (j * Math.PI) / 24,
+          k = i * 48 + j,
+          l = i * 48 + ((j + 1) % 48);
+        points.push(
+          -0.04 + 0.04 * (z + 2) + rx * Math.cos(a),
+          -0.28 +
+            0.24 * z +
+            (picking ? Math.max(0, -z - 3.6) * 0.43 : 0) +
+            ry * Math.sin(a),
+          z,
+        );
+        colors.push(...tint.toArray());
+        if (i) faces.push(k, k - 48, l, l, k - 48, l - 48);
+      }
+    });
+    const cloth = new T.BufferGeometry();
+    cloth.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    cloth.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    cloth.setIndex(faces);
+    cloth.computeVertexNormals();
+    sleeve.add(
+      new T.Mesh(
+        cloth,
+        new T.MeshStandardMaterial({
+          vertexColors: true,
+          side: T.DoubleSide,
+          roughness: 0.94,
+        }),
+      ),
+    );
+    return {
+      mesh,
+      bones,
+      apply(palm, chains) {
+        bones[0].matrix.copy(palm);
+        chains.slice(1).forEach((c, i) => {
+          const extension =
+            c[0].distanceTo(c[3]) / lengths[i + 1].reduce((a, b) => a + b);
+          mesh.morphTargetInfluences[i] = smooth((extension - 0.4) / 0.59);
+        });
+        sleeve.matrixAutoUpdate = false;
+        sleeve.matrix.copy(palm);
+        sleeve.matrixWorldNeedsUpdate = true;
+        const across = V(1, 0, 0).transformDirection(palm);
+        chains.forEach((c, i) => {
+          for (let k = 0; k < 3; k++)
+            bones[1 + 3 * i + k].matrix.copy(basis(c[k], c[k + 1], across));
+        });
+        for (const b of bones) b.matrixWorldNeedsUpdate = true;
+      },
+    };
+  }
+  // A coupled PIP / DIP hinge solve. Flexion is bounded and all phalanges retain their rest lengths.
+  function solve(
+    root,
+    end,
+    i,
+    roll = 0,
+    pole = V(roll, 1, -0.16),
+    coupling = 1.68,
+  ) {
+    const [a, b, c] = lengths[i],
+      line = end.clone().sub(root),
+      dist = line.length(),
+      forward = line.normalize();
+    const normal = pole
+      .clone()
+      .addScaledVector(forward, -forward.dot(pole))
+      .normalize();
+    let lo = 0,
+      hi = i === 0 ? 1.82 : 1.97,
+      angle = 0,
+      theta = 0;
+    for (let it = 0; it < 17; it++) {
+      angle = (lo + hi) / 2;
+      const x = a + b * Math.cos(angle) + c * Math.cos(coupling * angle),
+        y = b * Math.sin(angle) + c * Math.sin(coupling * angle);
+      theta = Math.atan2(y, x);
+      if (Math.hypot(x, y) > dist) lo = angle;
+      else hi = angle;
+    }
+    const chain = [root];
+    for (const [n, delta] of [
+      [a, 0],
+      [b, angle],
+      [c, coupling * angle],
+    ])
+      chain.push(
+        chain
+          .at(-1)
+          .clone()
+          .addScaledVector(forward, n * Math.cos(theta - delta))
+          .addScaledVector(normal, n * Math.sin(theta - delta)),
+      );
+    return chain;
+  }
+  const shapes = Object.fromEntries(
+    Object.entries(Music.chords).map(([id, c]) => [id, c.fingers]),
+  );
+  function fretX(neck, e, n) {
+    const gap = neck.x(n.f) - neck.x(n.f - 1);
+    const digits = fingersFor(e),
+      id = digits?.[n.s],
+      same = e.notes.filter((a) => a.f === n.f);
+    const shared = id && same.filter((a) => digits[a.s] === id).length > 1;
+    const rank = same
+      .slice()
+      .sort((a, b) => a.s - b.s)
+      .indexOf(n);
+    let shift = 0.235;
+    if (shared) shift = 0.33;
+    else if (same.length > 1)
+      shift = 0.24 + 0.34 * (1 - rank / (same.length - 1));
+    // The middle finger on D2 is an anchor through Am, C, and their variants.
+    if (n.f === 2 && n.s === 2 && id === 2) shift = 0.37;
+    if (e.name === "Am" && n.s === 3) shift = 0.14;
+    return neck.x(n.f) - gap * shift;
+  }
+  function fingersFor(e) {
+    const chord = Music.chords[e.name];
+    if (e.notes.length === 1) {
+      const n = e.notes[0],
+        result = Array(6).fill(0);
+      if (n.f) result[n.s] = n.finger || 1 + ((n.f - 1) % 4);
+      return result;
+    }
+    if (chord && e.notes.every((n) => chord.frets[n.s] === n.f))
+      return chord.fingers;
+    if (!e.notes.length) return null;
+    const known = Object.values(Music.chords).find(
+      (c) =>
+        e.notes.every((n) => c.frets[n.s] === n.f) &&
+        c.frets.filter((v) => v !== null).length === e.notes.length,
+    );
+    return known?.fingers || null;
+  }
+  function guide(e) {
+    const f = fingersFor(e);
+    return ["Low E", "A", "D", "G", "B", "High E"].map((string, i) => {
+      const n = e.notes.find((n) => n.s === i);
+      const finger = n?.f && f ? +f[i] : 0;
+      const action = !n ? "Skip" : n.f === 0 ? "Open" : "Fret " + n.f;
+      return {
+        string,
+        pitch: n
+          ? Music.noteName(n.m ?? Music.tunedMidi[i] + n.f).replace(
+              /-?\d+$/,
+              "",
+            )
+          : "",
+        action,
+        finger,
+        detail: finger
+          ? ["", "Index", "Middle", "Ring", "Pinky"][finger]
+          : !n
+            ? "×"
+            : !n.f
+              ? "○"
+              : "",
+      };
+    });
+  }
+  function drawGuide(el, e) {
+    if (!el) return;
+    el.setAttribute("aria-label", e.name + " · low to high strings");
+    el.replaceChildren(
+      ...guide(e).map(({ string, action, finger, detail, pitch }) => {
+        const cell = document.createElement("div");
+        cell.setAttribute(
+          "aria-label",
+          [string, action, detail, pitch].filter(Boolean).join(", "),
+        );
+        cell.setAttribute("role", "group");
+        cell.className = finger ? "pressed" : action === "Skip" ? "skip" : "";
+        for (const [tag, text] of [
+          ["b", string],
+          ["span", action],
+          ["small", detail],
+        ]) {
+          const part = document.createElement(tag);
+          part.textContent = text;
+          if (tag === "small" && finger) {
+            const badge = document.createElement("i");
+            badge.textContent = finger;
+            part.prepend(badge);
+          }
+          if (tag === "small" && !finger)
+            part.setAttribute("aria-hidden", "true");
+          cell.append(part);
+        }
+        return cell;
+      }),
+    );
+  }
+  function plan(neck, e) {
+    const f = fingersFor(e),
+      one = e.notes.length === 1,
+      targets = [null, null, null, null];
+    if (!f) return null;
+    let barre = null;
+    for (const n of [...e.notes].sort((a, b) => a.s - b.s)) {
+      if (!n.f) continue;
+      const i = f[n.s] - 1;
+      if (i < 0 || i > 3) return null;
+      if (targets[i]) {
+        const low = e.notes.find((p) => p.f === n.f && f[p.s] === i + 1).s;
+        barre = { finger: i + 1, low, high: n.s, fret: n.f };
+        continue;
+      }
+      targets[i] = V(fretX(neck, e, n), 0.267, neck.z(n.s));
+    }
+    if (!targets.some(Boolean)) return null;
+    if (barre) targets[barre.finger - 1].y = 0.211;
+    const center =
+      targets.reduce((sum, t, i) => sum + (t ? t.x - rest[i + 1][0].x : 0), 0) /
+      targets.filter(Boolean).length;
+    const preferred =
+      { G: -0.13, D: -0.16, Em: -0.065, C: -0.12, Am: -0.09 }[e.name] || 0;
+    let best,
+      loss = Infinity;
+    // Fit the palm to the player's reach once per grip, outside the per-frame solve.
+    const lengthsByFinger = lengths.map((row) => row.reduce((x, y) => x + y));
+    for (const tilt of [preferred, -0.28, 0.19, -0.49, 0.38]) {
+      const q = M()
+        .makeRotationY(tilt)
+        .multiply(M().makeRotationX(-0.92))
+        .multiply(M().makeTranslation(0, 0, -4.08));
+      const bases = rest.slice(1).map((c) => c[0].clone().applyMatrix4(q));
+      for (let j = -17; j <= 17; j++)
+        for (let k = 0; k < 24; k++) {
+          const x = center + j * 0.092,
+            z = -2.5 + k * 0.061;
+          let lossAt =
+            0.008 * j * j +
+            0.009 * (k - 12) ** 2 +
+            1.65 * (tilt - preferred) ** 2;
+          targets.forEach((v, i) => {
+            if (!v) return;
+            const base = bases[i],
+              dx = x + base.x - v.x,
+              dz = z + base.z - v.z;
+            const ratio =
+              Math.hypot(dx, 0.61 + base.y - v.y, dz) / lengthsByFinger[i + 1];
+            const bar = barre?.finger === i + 1;
+            lossAt +=
+              20000 *
+                (Math.max(0, ratio - 0.997) ** 2 +
+                  Math.max(0, 0.45 - ratio) ** 2) +
+              4 * (ratio - 0.79) ** 2;
+            if (bar) lossAt += 30 * dx ** 2 + 2300 * (ratio - 0.995) ** 2;
+          });
+          if (lossAt < loss) {
+            loss = lossAt;
+            best = { x, z, tilt };
+          }
+        }
+    }
+    // Resting fingers follow their own knuckle and retain a soft bend.
+    const relaxedPalm = M()
+      .makeRotationY(best.tilt)
+      .multiply(M().makeRotationX(-0.92))
+      .setPosition(best.x, 0.61, best.z)
+      .multiply(M().makeTranslation(0, 0, -4.08));
+    const tips = targets.map((t, i) => {
+      if (t) return t;
+      const knuckle = rest[i + 1][0].clone().applyMatrix4(relaxedPalm);
+      const reach = lengths[i + 1].reduce((a, b) => a + b) * 0.77;
+      return knuckle.add(V(-0.12, 0.49, reach));
+    });
+    return {
+      name: e.name,
+      ...best,
+      barre,
+      tips,
+      targets,
+      clip: capture[e.name === "Em" ? "E" : e.name],
+    };
+  }
+  class Player {
+    constructor(parent, right) {
+      this.left = rig(parent);
+      this.pick = rig(right, true);
+      this.right = right;
+      // Pick-local frame. The origin is the striking tip, +Y runs toward the shoulder.
+      const palm = M()
+        .makeRotationY(2.13)
+        .setPosition(0.38, 2.94, -0.58)
+        .multiply(M().makeTranslation(0, 0, -4.12));
+      const grip = [
+        V(0.03, 1.03, 0.245),
+        V(0.03, 0.86, -0.245),
+        V(0.07, 1.05, -0.99),
+        V(-0.4, 1.24, -1.55),
+        V(-1.04, 1.52, -1.91),
+      ];
+      this.pick.mesh.scale.set(-0.83, 0.83, 0.83);
+      this.squeeze = (load) => {
+        const chains = rest.map((c, i) => {
+          const target = grip[i].clone();
+          if (i > 1) {
+            target.y += load * 0.053 * (i - 1);
+            target.x += load * 0.064;
+          }
+          return solve(
+            c[0].clone().applyMatrix4(palm),
+            target,
+            i,
+            0,
+            i === 0
+              ? V(0.32 + load * 0.065, 0.05, 1)
+              : V(1, 0.06 + load * 0.08, -0.19),
+          );
+        });
+        this.pick.apply(palm, chains);
+      };
+      this.squeeze(0);
+    }
+    prepare(neck, e) {
+      const p = plan(neck, e);
+      if (!this.now && !p && !e.notes.some((n) => n.f)) {
+        this.now = plan(neck, {
+          name: "Ready",
+          notes: [{ s: e.notes[0]?.s ?? 5, f: 1 }],
+        });
+      }
+      // Open strings and rests release pressure without hiding the player's wrist.
+      if (!p && this.now && !e.notes.some((n) => n.f)) {
+        this.from = this.now;
+        this.to = {
+          ...this.now,
+          name: e.name,
+          barre: null,
+          targets: [null, null, null, null],
+          tips: this.now.tips.map((tip, i) => {
+            const u = tip.clone();
+            u.y = Math.max(u.y, 0.68 + 0.05 * i);
+            return u;
+          }),
+        };
+        this.done = false;
+        return;
+      }
+      this.to = p;
+      this.from = this.now || p;
+      this.done = false;
+      if (!p) this.now = null;
+    }
+    move(t) {
+      if (!this.to || this.done) return;
+      t = clamp(t);
+      t = t * t * (3 - 2 * t) * 0.35 + t * 0.65;
+      const a = this.from,
+        b = this.to,
+        clip = a.tips.some((p, i) => p.distanceTo(b.tips[i]) > 0.001)
+          ? b.clip
+          : null,
+        recording = globalThis.lessonMotion?.[a.name + "-" + b.name],
+        timing = recording ? sample(recording.phase, t) : clamp(t),
+        blend = recording
+          ? timing
+          : clip?.phase
+            ? sample(clip.phase, t, 4) * 0.74 + smooth(t) * 0.26
+            : smooth(t),
+        drift = clip ? residual(clip, t, 4).clampLength(0, 0.19) : V(),
+        lerp = (k) => a[k] + (b[k] - a[k]) * blend,
+        x = lerp("x") + drift.x * 0.56,
+        z = lerp("z") + drift.z * 0.56,
+        tilt = lerp("tilt") + drift.y * 0.22;
+      const tips = b.tips.map((end, i) => {
+        const start = a.tips[i],
+          dist = start.distanceTo(end);
+        if (dist < 0.001) return end.clone();
+        const delay = 0.09 * (1 - Math.min(1, dist / 2)) + 0.014 * i;
+        const phase = clamp((t - delay) / (0.985 - delay)),
+          fly = recording
+            ? sample(recording.phase, phase)
+            : clip
+              ? 0.8 * sample(clip.phase, phase, i) + 0.2 * smooth(phase)
+              : smooth((phase - 0.12) / 0.74),
+          p = start.clone().lerp(end, fly);
+        const clearance = Math.min(0.53, 0.11 + 0.19 * dist);
+        const lift = smooth(phase / 0.29) * smooth((1 - phase) / 0.31);
+        if (clip) {
+          const d = residual(clip, phase, i).clampLength(
+            0,
+            Math.min(0.46, dist * 0.39),
+          );
+          p.x += d.x * 0.56;
+          p.z += d.z * 0.56;
+          p.y += Math.max(0, d.y) * 0.73 + clearance * 0.61 * lift;
+        } else p.y += clearance * lift;
+        return p;
+      });
+      for (let i = 0; i < 4; i++)
+        for (let j = i + 1; j < 4; j++) {
+          const dx = tips[i].distanceTo(tips[j]);
+          if (dx < 0.49 && t > 0 && t < 1) {
+            const k = a.tips[i].distanceTo(b.tips[i]) > 0.05 ? i : j;
+            tips[k].y += (0.49 - dx) * Math.sin(t * Math.PI);
+          }
+        }
+      const palm = M()
+        .makeRotationY(tilt)
+        .multiply(M().makeRotationX(-0.92))
+        .setPosition(x, 0.61, z)
+        .multiply(M().makeTranslation(0, 0, -4.08));
+      // Project measured bending planes onto the reachable string target.
+      const rolls = [0, -0.21, -0.07, 0.07, 0.21],
+        couplings = [1.68, 1.68, 1.68, 1.68, 1.68];
+      if (clip?.flex) {
+        const envelope = Math.sin(Math.PI * t) ** 2;
+        for (let h = 1; h <= 4; h++) {
+          rolls[h] += envelope * 0.32 * sample(clip.spread, t, h - 1);
+          const bend = sample(clip.flex, t, h - 1);
+          couplings[h] += envelope * clamp(0.32 * (bend - 0.75), -0.23, 0.23);
+        }
+      }
+      const articulate = (root, i) => {
+        const amount =
+          (a.barre?.finger === i ? 1 - blend : 0) +
+          (b.barre?.finger === i ? blend : 0);
+        // Let the index roll onto its side. Bend toward the nut, never over the barre.
+        const pole = V(rolls[i] - 0.82 * amount, 1 - 1.245 * amount, -0.16);
+        return solve(root, tips[i - 1], i, rolls[i], pole, couplings[i]);
+      };
+      const chains = rest.map((c, i) => {
+        const root = c[0].clone().applyMatrix4(palm);
+        if (i === 0) {
+          const q = [root];
+          for (const d of [
+            V(-0.18, -0.08, 1),
+            V(0.48, 0.38, 1),
+            V(0.23, 0.53, 1),
+          ])
+            q.push(
+              q
+                .at(-1)
+                .clone()
+                .addScaledVector(d.normalize(), lengths[0][q.length - 1]),
+            );
+          return q;
+        }
+        return articulate(root, i);
+      });
+      // Keep neighbouring joint centres separated by rotating the bend plane.
+      // Every pass resolves from the same knuckle to the same fingertip.
+
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 1; i < 4; i++) {
+          const a = chains[i],
+            b = chains[i + 1];
+          let gap = Infinity;
+          for (let j = 1; j <= 2; j++)
+            for (let k = 1; k <= 2; k++)
+              gap = Math.min(
+                gap,
+                a[j].distanceTo(b[k]),
+                a[j].distanceTo(b[k + 1]),
+                a[j + 1].distanceTo(b[k]),
+              );
+          if (gap >= 0.64) continue;
+          const push = Math.min(0.11, (0.64 - gap) * 0.32);
+          rolls[i] -= push;
+          rolls[i + 1] += push;
+          for (const h of [i, i + 1]) chains[h] = articulate(chains[h][0], h);
+        }
+      }
+      this.left.apply(palm, chains);
+      this.now = {
+        name: b.name,
+        x,
+        z,
+        tilt,
+        tips,
+        barre: blend > 0.5 ? b.barre : a.barre,
+        targets: b.targets,
+      };
+      this.done = t >= 1;
+    }
+    strike(neck, age) {
+      const down = neck.dir !== "u",
+        sign = down ? 1 : -1,
+        first = neck.hitRange?.[0] ?? (down ? this.low : this.high),
+        last =
+          neck.hitRange?.[1] ??
+          (down ? this.high : Math.max(this.low, this.high - 2));
+      const start = neck.z(first),
+        end = neck.z(last) - sign * 0.14;
+      const spacing = neck.strikeSpacing || (down ? 0.012 : 0.008),
+        duration =
+          first === last
+            ? 0.031
+            : (Math.abs(first - last) + 0.14 / 0.41) * spacing,
+        stroke = capture[down ? "down" : "up"],
+        u = clamp(age / duration),
+        reach = u,
+        recover = smooth(
+          (age - duration) /
+            clamp((neck.stride || 0.5) - duration - 0.009, 0.022, 0.55),
+        );
+      const z =
+        start +
+        (end - start) * reach +
+        ((neck.returnZ ?? start) - end) * recover;
+      this.squeeze(
+        Math.sin(reach * Math.PI) * 0.82 - 0.32 * Math.sin(recover * Math.PI),
+      );
+      this.right.rotation.set(
+        sign * 0.12 * Math.cos(Math.PI * reach) +
+          0.12 * recover * (sign + (neck.nextDir === "u" ? -1 : 1)) +
+          (stroke ? sample(stroke.roll, u) : 0),
+        z * 0.105,
+        -0.1,
+      );
+      this.right.position.set(
+        23.8 + 0.068 * z * z,
+        0.083 +
+          (neck.dir === "p" ? 0.22 : 0.38) * Math.sin(recover * Math.PI) +
+          (neck.returnZ == null ? 0.28 * recover : 0),
+        z,
+      );
+    }
+  }
+  return {
+    guide,
+    drawGuide,
+    Player,
+    bind,
+    weights,
+    rest,
+    lengths,
+    fretX,
+    plan,
+    solve,
+    shapes,
+  };
+})();
