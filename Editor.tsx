@@ -109,14 +109,14 @@ export function Editor({ item, close, save }: any) {
   return (
     <dialog aria-label="Song arrangement" id="editor" onCancel={close}>
       <div className="row">
-        <h3>{item.name ? "Edit arrangement" : "Add a song"}</h3>
+        <h3>{item.text ? "Edit arrangement" : "Add a song"}</h3>
         <button aria-label="Close arrangement" onClick={close}>
           <X />
         </button>
       </div>
       <p>
-        Bring a recording, Guitar Pro file, MusicXML, chord sheet, photo or
-        plain text tab. Your files stay in this browser.
+        Paste chords or tab below, or choose a Guitar Pro, MusicXML or text
+        file. You can practice without an audio file.
       </p>
       <div className="tools wrap">
         <label className="btn">

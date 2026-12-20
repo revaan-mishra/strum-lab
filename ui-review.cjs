@@ -135,6 +135,9 @@ const { chromium } = require("playwright"),
         const play = p.getByRole("button", { name: "Play", exact: true });
         const pause = p.getByRole("button", { name: "Pause", exact: true });
         await p.getByTitle("Restart", { exact: true }).click();
+        const markers = p.locator(".noteCues");
+        await markers.locator("circle").first().waitFor();
+        const restingMarkers = await markers.innerHTML();
         await play.click();
         await pause.waitFor();
         await p.waitForFunction(
@@ -143,6 +146,7 @@ const { chromium } = require("playwright"),
               document.querySelector(".studioStrip .rail i")?.style.width,
             ) > 0,
         );
+        assert.equal(await markers.innerHTML(), restingMarkers);
         await pause.click();
         await play.waitFor();
 

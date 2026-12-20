@@ -9,10 +9,25 @@ const title = "Workflow arrangement";
 const chartWithRest = "-/2 1:0/2 2:0/2";
 const otherChart = "G C";
 
-async function setup(context) {
+async function setup(context, appOrigin = origin) {
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
-    if (url.origin !== origin) return route.abort();
+    if (
+      url.origin === "https://itunes.apple.com" &&
+      url.pathname === "/search"
+    ) {
+      assert.equal(url.searchParams.get("term"), "Blackbird Beatles");
+      return route.fulfill({
+        headers: { "access-control-allow-origin": "*" },
+        json: {
+          results: [
+            { trackId: 1, trackName: "Blackbird", artistName: "The Beatles" },
+            { trackId: 2, trackName: "Blackbird", artistName: "The Beatles" },
+          ],
+        },
+      });
+    }
+    if (url.origin !== appOrigin) return route.abort();
     if (url.pathname === "/library") return route.fulfill({ json: [] });
     if (url.pathname === "/search") {
       return route.fulfill({
@@ -27,7 +42,7 @@ async function setup(context) {
   });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
-  await page.goto(origin);
+  await page.goto(appOrigin);
   return page;
 }
 
@@ -143,6 +158,92 @@ async function main() {
     await query.fill(title);
     assert.equal(await entries(restored).count(), 2);
     console.log("Failed search recovered and preserved local filtering");
+    const hosted = await setup(
+      await browser.newContext(),
+      "https://studio.example",
+    );
+    hosted.on("pageerror", (error) => errors.push(error.message));
+    await hosted.getByRole("searchbox").fill("Blackbird Beatles");
+    await button(hosted, "Find songs").click();
+    await hosted
+      .getByRole("heading", { name: "Find guitar chords and tabs" })
+      .waitFor();
+    const songsterr = hosted.getByRole("link", { name: "Songsterr" });
+    assert.equal(
+      await songsterr.getAttribute("href"),
+      "https://www.songsterr.com/?pattern=Blackbird%20Beatles",
+    );
+    const songMatch = button(hosted, "Blackbird · The Beatles");
+    await songMatch.click();
+    assert.equal(await songMatch.count(), 1);
+    assert.equal(
+      await songsterr.getAttribute("href"),
+      "https://www.songsterr.com/?pattern=Blackbird%20The%20Beatles",
+    );
+    await button(hosted, "Paste or import a chart").click();
+    const hostedEditor = hosted.getByRole("dialog", {
+      name: "Song arrangement",
+    });
+    assert.equal(
+      await hostedEditor.getByLabel("Song title").inputValue(),
+      "Blackbird",
+    );
+    assert.equal(
+      await hostedEditor.getByLabel("Artist").inputValue(),
+      "The Beatles",
+    );
+    await hostedEditor.getByLabel("Chart", { exact: true }).fill(otherChart);
+    await button(hosted, "Save & play").click();
+    await hosted
+      .getByRole("heading", { name: "Blackbird", exact: true })
+      .waitFor();
+    console.log(
+      "Hosted search connects charts to Studio without an audio upload",
+    );
+    const mobile = await setup(await browser.newContext());
+    await add(mobile, "Am C G D A");
+    await mobile.setViewportSize({ width: 320, height: 800 });
+    await select2D(mobile);
+    const nextGrip = mobile.getByRole("list", { name: "Next chord fingering" });
+    await mobile.getByText("Next · C", { exact: true }).waitFor();
+    const nextDiagram = mobile.getByRole("img", {
+      name: /Next chord diagram for C\./,
+    });
+    await nextDiagram.waitFor();
+    assert.equal(
+      await nextDiagram.locator('circle[fill="#b6e7cf"]').count(),
+      2,
+    );
+    assert.deepEqual(await nextGrip.getByRole("listitem").allTextContents(), [
+      "Keep index on B, fret 1",
+      "Keep middle on D, fret 2",
+      "Place ring on A, fret 3",
+    ]);
+    await mobile.locator("#tab2").click();
+    await mobile.getByText("Next · D", { exact: true }).waitFor();
+    assert.deepEqual(await nextGrip.getByRole("listitem").allTextContents(), [
+      "Place index on G, fret 2",
+      "Place middle on High E, fret 2",
+      "Place ring on B, fret 3",
+    ]);
+    await mobile.locator("#tab3").click();
+    await mobile.getByText("Next · A", { exact: true }).waitFor();
+    assert.match(await nextGrip.innerText(), /D, fret 2/);
+    assert.match(await nextGrip.innerText(), /G, fret 2/);
+    assert.match(await nextGrip.innerText(), /B, fret 2/);
+    assert.equal(
+      await nextGrip.evaluate((list) => list.scrollWidth <= list.clientWidth),
+      true,
+    );
+    assert.equal(
+      await mobile.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+      ),
+      true,
+    );
+    console.log(
+      "Next-chord finger guidance stays readable at 320px and identifies anchored fingers",
+    );
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

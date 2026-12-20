@@ -1,11 +1,68 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Search, ArrowUpRight, Play, ChevronRight } from "lucide-react";
 import { timeline } from "./engine";
+type SongMatch = { trackId: number; trackName: string; artistName: string };
+const localServer = ["127.0.0.1", "localhost", "[::1]"].includes(
+  location.hostname,
+);
+
 export function Online({ query, search, open, edit }: any) {
   const [rows, set] = useState<any[]>([]),
     [status, msg] = useState(""),
     [hit, choose] = useState<any>(),
-    [busy, wait] = useState(false);
+    [busy, wait] = useState(false),
+    [submitted, setSubmitted] = useState(query.trim()),
+    [songMatches, setSongMatches] = useState<SongMatch[]>([]),
+    [match, setMatch] = useState<SongMatch>(),
+    [findingSongs, setFindingSongs] = useState(false);
+  useEffect(() => {
+    setSongMatches([]);
+    setMatch(undefined);
+    if (localServer || submitted.length < 2) {
+      setFindingSongs(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setFindingSongs(false);
+    }, 5000);
+    const url = new URL("https://itunes.apple.com/search");
+    url.search = new URLSearchParams({
+      term: submitted,
+      entity: "song",
+      limit: "12",
+    }).toString();
+    setFindingSongs(true);
+    fetch(url, { signal: controller.signal, referrerPolicy: "no-referrer" })
+      .then(async (res) => {
+        if (!res.ok) return;
+        const { results } = await res.json();
+        if (!Array.isArray(results) || controller.signal.aborted) return;
+        const names = new Set<string>();
+        const unique = results.filter((item: SongMatch) => {
+          if (
+            typeof item.trackName !== "string" ||
+            typeof item.artistName !== "string"
+          )
+            return false;
+          const name = `${item.trackName}|${item.artistName}`.toLowerCase();
+          if (names.has(name)) return false;
+          names.add(name);
+          return true;
+        });
+        setSongMatches(unique.slice(0, 5));
+      })
+      .catch(() => {})
+      .finally(() => {
+        window.clearTimeout(timeout);
+        if (!controller.signal.aborted) setFindingSongs(false);
+      });
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [submitted]);
   const pending = useRef<AbortController>();
   useEffect(() => () => pending.current?.abort(), []);
   async function load(item?: any) {
@@ -23,8 +80,13 @@ export function Online({ query, search, open, edit }: any) {
           encodeURIComponent(item?.slug || q),
         { signal: req.signal, headers: { "X-Strum": "local" } },
       );
+      if (!res.headers.get("content-type")?.includes("application/json")) {
+        throw Error("In-app charts are unavailable. Try a chart site below.");
+      }
       const data = await res.json();
       if (data.error) throw Error(data.error);
+      if (!res.ok)
+        throw Error("In-app charts are unavailable. Try a chart site below.");
       if (!item) {
         set(data);
         msg(data.length ? "" : "No matching charts. Try just the song title.");
@@ -62,14 +124,20 @@ export function Online({ query, search, open, edit }: any) {
       if (!req.signal.aborted) wait(false);
     }
   }
-  const desktop = location.hostname === "127.0.0.1";
+  const chartQuery = match
+    ? `${match.trackName} ${match.artistName}`
+    : submitted;
+  const terms = encodeURIComponent(chartQuery);
   return (
-    <>
+    <section className="panel songLookup" aria-label="Find guitar charts">
+      <h2>Find guitar chords and tabs</h2>
       <form
         className="find online"
         onSubmit={(e) => {
           e.preventDefault();
-          if (desktop && !busy) load();
+          if (busy || query.trim().length < 2) return;
+          setSubmitted(query.trim());
+          if (localServer) void load();
         }}
       >
         <Search size={19} />
@@ -81,20 +149,16 @@ export function Online({ query, search, open, edit }: any) {
             pending.current?.abort();
             wait(false);
             set([]);
+            setSubmitted("");
             choose(null);
             msg("");
             search(e.target.value);
           }}
-          placeholder={desktop ? "Song title or artist" : "Filter your library"}
+          placeholder="Song title or artist"
         />
-        {desktop && (
-          <button
-            className="primary"
-            disabled={busy || query.trim().length < 2}
-          >
-            {busy ? "Searching…" : "Search online"}
-          </button>
-        )}
+        <button className="primary" disabled={busy || query.trim().length < 2}>
+          {busy ? "Searching…" : "Search online"}
+        </button>
       </form>
       {status && <p role="status">{status}</p>}
       {hit && (
@@ -148,18 +212,81 @@ export function Online({ query, search, open, edit }: any) {
           </div>
         </>
       )}
-      {query && (
+      {findingSongs && <p role="status">Looking up song titles and artists…</p>}
+      {songMatches.length > 0 && (
+        <div className="songSources">
+          <p>
+            Song matches from iTunes. Choose one to target your chord and tab
+            search.
+          </p>
+          <div className="tools wrap">
+            {songMatches.map((item) => (
+              <button
+                key={item.trackId}
+                aria-pressed={match?.trackId === item.trackId}
+                onClick={() => setMatch(item)}
+              >
+                {item.trackName} · {item.artistName}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {submitted.length >= 2 && (
+        <div className="songSources">
+          <p>Find “{chartQuery}” on a chart site</p>
+          <div className="tools wrap">
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={`https://www.songsterr.com/?pattern=${terms}`}
+            >
+              Songsterr <ArrowUpRight size={15} />
+            </a>
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${terms}`}
+            >
+              Ultimate Guitar <ArrowUpRight size={15} />
+            </a>
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={`https://www.google.com/search?q=${encodeURIComponent(chartQuery + " guitar chords tabs")}`}
+            >
+              More chart sites <ArrowUpRight size={15} />
+            </a>
+          </div>
+        </div>
+      )}
+      <p className="songLookupImport">
+        Paste chords or text tab, or import Guitar Pro or MusicXML to practice
+        in Studio. Audio is optional.
+      </p>
+      <div className="tools wrap">
+        <button
+          onClick={() =>
+            edit({
+              name: match?.trackName || submitted,
+              by: match?.artistName || "",
+              text: "",
+              speed: 80,
+              unit: 4,
+              meter: 4,
+            })
+          }
+        >
+          Paste or import a chart
+        </button>
         <a
           target="_blank"
           rel="noreferrer"
-          href={
-            "https://www.google.com/search?q=" +
-            encodeURIComponent(query + " guitar chords tabs blog")
-          }
+          href="https://guitarnotation.com/formats/musicxml"
         >
-          Search blogs & other sites <ArrowUpRight size={15} />
+          Free public-domain scores (MusicXML) <ArrowUpRight size={15} />
         </a>
-      )}
-    </>
+      </div>
+    </section>
   );
 }

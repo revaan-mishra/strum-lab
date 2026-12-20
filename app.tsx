@@ -10,7 +10,6 @@ import {
   BookOpen,
   Disc3,
   Sun,
-  ArrowUpRight,
   X,
   Download,
   Upload,
@@ -310,12 +309,8 @@ function App() {
                 search(query);
               }}
             >
-              <Find
-                q={query}
-                set={search}
-                text="Find a song, artist or exercise"
-              />
-              <button className="primary">Search</button>
+              <Find q={query} set={search} text="Search for a song or artist" />
+              <button className="primary">Find songs</button>
             </form>
             {query.trim() &&
               matches.slice(0, 4).map((s) => (
@@ -455,26 +450,7 @@ function App() {
               </button>
             </div>
             <Online query={query} search={search} open={open} edit={setEdit} />
-            <div className="row wrap">
-              <p>My library · {matches.length}</p>
-              <div className="tools" hidden={!query.trim()}>
-                {["Songsterr", "Ultimate Guitar"].map((n, i) => (
-                  <a
-                    key={n}
-                    target="_blank"
-                    rel="noreferrer"
-                    href={
-                      (i
-                        ? "https://www.ultimate-guitar.com/search.php?search_type=title&value="
-                        : "https://www.songsterr.com/?pattern=") +
-                      encodeURIComponent(query)
-                    }
-                  >
-                    {n} <ArrowUpRight size={15} />
-                  </a>
-                ))}
-              </div>
-            </div>
+            <p>My library · {matches.length}</p>
             {!matches.length && (
               <div className="emptyState">
                 No saved songs match “{query}”.{" "}

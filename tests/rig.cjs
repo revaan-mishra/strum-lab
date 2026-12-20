@@ -380,6 +380,43 @@ test("D picking starts on D for downstrokes and on high E for upstrokes", () => 
   }
 });
 
+test("sounded crossings stay on time and recovery meets the next attack smoothly", () => {
+  for (const dir of ["d", "u", "p", "x"]) {
+    const first = dir === "u" ? 5 : 2;
+    const last = dir === "p" ? first : first === 2 ? 5 : 2;
+    for (const stride of [0.085, 0.42, 1.5]) {
+      const pulse = {
+        ...neck,
+        dir,
+        hitRange: [first, last],
+        strikeSpacing: 0.012,
+        returnZ: neck.z(4),
+        nextDir: "u",
+        stride,
+      };
+      if (dir === "d" || dir === "u") {
+        for (let offset = 0; offset <= 3; offset++) {
+          player.strike(pulse, offset * pulse.strikeSpacing);
+          near(
+            Math.abs(
+              right.position.z -
+                neck.z(first + (dir === "d" ? offset : -offset)),
+            ),
+            0.0001,
+            "scheduled string crossing",
+          );
+        }
+      }
+      player.strike(pulse, stride - 0.0005);
+      const end = right.position.clone();
+      const roll = right.rotation.x;
+      player.strike({ ...pulse, dir: "u", hitRange: [4, 2] }, 0);
+      near(end.distanceTo(right.position), 0.001, "next attack position");
+      near(Math.abs(roll - right.rotation.x), 0.001, "next attack wrist angle");
+    }
+  }
+});
+
 test("posed fingertip mesh stays near the intended contacts", async (t) => {
   const { mesh } = player.left;
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;

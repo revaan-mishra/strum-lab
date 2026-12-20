@@ -8,9 +8,9 @@ class HandRig {
     scene.add(this.root);
 
     this.cam = new T.OrthographicCamera(-3.4, 3.4, 3.4, -3.4, 0.1, 70);
-    this.cam.position.set(14, 10, 7);
-    this.cam.up.set(0, 1, 0);
-    this.cam.lookAt(23.8, 1.24, 0);
+    this.cam.position.set(19.6, 13.7, 6.1);
+    this.cam.up.set(0, 0, -1);
+    this.cam.lookAt(23.2, 0.94, 0);
     this.right = new T.Group();
     scene.add(this.right);
     this.player = new GuitarMotion.Player(this.root, this.right);
@@ -84,11 +84,17 @@ class HandRig {
     wood.colorSpace = T.SRGBColorSpace;
     wood.anisotropy = 4;
     const shell = make(body, 0xffe4bc, 26.8, -1.77, 0);
-    shell.material.map = wood;
-    shell.material.roughness = 0.36;
-    shell.material.bumpMap = wood;
-    shell.material.bumpScale = 0.016;
-    shell.material.side = T.DoubleSide;
+    shell.material.dispose();
+    shell.material = new T.MeshPhysicalMaterial({
+      color: 0xffe4bc,
+      map: wood,
+      bumpMap: wood,
+      bumpScale: 0.012,
+      roughness: 0.49,
+      clearcoat: 0.31,
+      clearcoatRoughness: 0.27,
+      side: T.DoubleSide,
+    });
     const edge = [];
     for (let i = 0; i < Workshop.body.v.length; i += 3) {
       const [x, y, z] = Workshop.body.v.slice(i, i + 3);
@@ -160,7 +166,9 @@ class HandRig {
     const guard = new T.Shape();
     guard.moveTo(21, -2.7);
     guard.bezierCurveTo(26, -2.4, 26, -0.35, 28.2, -1.6);
-    guard.bezierCurveTo(29, -4.5, 24, -5.2, 21, -2.7);
+    guard.bezierCurveTo(29.7, -3.6, 28.1, -5.25, 25.6, -5.13);
+    guard.bezierCurveTo(23.7, -5.04, 21.4, -4.24, 21, -2.7);
+    guard.closePath();
     const plate = make(new T.ShapeGeometry(guard), 0x21110d, 0, -0.135, 0);
     plate.rotation.x = Math.PI / 2;
     plate.material.side = T.DoubleSide;
@@ -341,7 +349,7 @@ class LiveNeck {
     };
     const box = (x, y, z, w, h, d, m) =>
       mesh(new T.BoxGeometry(w, h, d), m, x, y, z);
-    const metal = mat(0xe2dcd0, 0.48, 0.22),
+    const metal = mat(0xece7df, 0.38, 0.32),
       ivory = mat(0xffedd4),
       walnut = mat(0x553229);
     const tex = document.createElement("canvas");
@@ -441,10 +449,10 @@ class LiveNeck {
         to: 0,
       });
     }
-    scene.add(new T.HemisphereLight(0xfff9ed, 0x8796af, 1.25));
+    scene.add(new T.HemisphereLight(0xfff3e5, 0x727888, 0.91));
     for (const [x, y, z, tint, power] of [
-      [3, 7, -3, 0xffedcf, 0.94],
-      [-5, 3, 6, 0xcaeaff, 1.25],
+      [2, 6, 7, 0xf5f6ff, 0.58],
+      [9, 3, -8, 0xffe8cf, 0.72],
     ]) {
       let light = new T.DirectionalLight(tint, power);
       light.position.set(x, y, z);
@@ -483,7 +491,7 @@ class LiveNeck {
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
     for (const x of scene.children) if (x.isMesh) x.receiveShadow = true;
-    const sun = new T.DirectionalLight(0xffebd9, 1.68);
+    const sun = new T.DirectionalLight(0xfff0dc, 1.8);
     sun.position.set(8, 18, -6);
     sun.target.position.set(14, 0, 0);
     scene.add(sun, sun.target);
@@ -497,8 +505,8 @@ class LiveNeck {
     });
     sun.shadow.mapSize.set(2048, 1024);
     sun.shadow.bias = -0.0004;
-    sun.shadow.normalBias = 0.008;
-    sun.shadow.radius = 3;
+    sun.shadow.normalBias = 0.005;
+    sun.shadow.radius = 2;
     this.front = false;
     this.zoom = 1;
     this.hands = true;
@@ -610,49 +618,9 @@ class LiveNeck {
       .filter((p) => p.x > 6 && p.x < right - 6 && p.y > 6 && p.y < h - 6)
       .sort((a, b) => a.x - b.x || a.y - b.y);
     if (!points.length) return;
-    const future = this.next,
-      upcoming = future ? GuitarMotion.guide(future) : [];
-    const shared = (n) =>
-      this.last.notes.some(
-        (m) =>
-          m.s === n.s &&
-          m.f === n.f &&
-          guide[m.s].finger === upcoming[n.s]?.finger,
-      );
-    if (future && !this.full && future.name !== this.last.name) {
-      for (const n of future.notes) {
-        if (
-          !n.f ||
-          shared(n) ||
-          this.last.notes.some((m) => m.s === n.s && m.f === n.f)
-        )
-          continue;
-        const p = v3(
-          GuitarMotion.fretX(this, future, n),
-          0.165,
-          this.z(n.s),
-        ).project(cam);
-        const x = ((1 + p.x) * w) / 2,
-          y = ((1 - p.y) * h) / 2;
-        if (x > 10 && x < right - 10 && y > 10 && y < h - 10)
-          add("circle", {
-            cx: x,
-            cy: y,
-            r: w < 600 ? 5 : 8,
-            stroke: "#9bd2ff",
-            "stroke-width": 1.6,
-            fill: "#69b8fa33",
-            "stroke-dasharray": "3 2",
-          });
-      }
-    }
     for (const p of points) {
-      const anchored =
-        future &&
-        future.name !== this.last.name &&
-        future.notes.some((n) => n.s === p.s && shared(n));
-      const color = anchored ? "#a5e5c3" : "#ffd398",
-        r = this.full ? 4 : w < 600 ? 6 : 8;
+      const color = "#ffd398";
+      const r = this.full ? 3 : w < 600 ? 5 : 6;
       add("circle", {
         cx: p.x,
         cy: p.y,
@@ -660,7 +628,6 @@ class LiveNeck {
         fill: p.open ? "#10130e" : color,
         stroke: p.open ? color : "#302018",
         "stroke-width": 1.2,
-        "data-string": p.s,
       });
       if (p.finger && !this.full)
         add(
@@ -670,7 +637,7 @@ class LiveNeck {
             y: p.y + 0.5,
             "text-anchor": "middle",
             "dominant-baseline": "central",
-            "font-size": w < 600 ? 9 : 11,
+            "font-size": w < 600 ? 8 : 9,
             fill: "#201810",
             "font-weight": "bold",
           },
@@ -765,31 +732,6 @@ class LiveNeck {
     }
     cam.updateMatrixWorld();
     this.drawCues(w, h, cam);
-    if (this.cues && this.strokeTime && this.hitRange && !this.still) {
-      const elapsed = performance.now() - this.strokeTime,
-        [first, last] = this.hitRange;
-      for (const badge of this.cueLayer.querySelectorAll(
-        "circle[data-string]",
-      )) {
-        const s = Number(badge.dataset.string),
-          age =
-            elapsed -
-            Math.abs(first - s) *
-              (this.strikeSpacing != null
-                ? this.strikeSpacing * 1000
-                : this.dir === "u"
-                  ? 8
-                  : 12);
-        const played =
-          this.dir !== "x" &&
-          (!this.hitStrings || this.hitStrings.includes(s)) &&
-          s >= Math.min(first, last) &&
-          s <= Math.max(first, last) &&
-          age >= 0 &&
-          age < 190;
-        badge.classList.toggle("sounded", played);
-      }
-    }
     const demonstrated = this.hands && this.rig.player.to;
     this.orbs.forEach(({ dot, fretted }) => {
       dot.visible = fretted && !demonstrated && !this.cues;

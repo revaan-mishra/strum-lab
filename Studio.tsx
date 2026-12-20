@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 
 import { soundStroke } from "./preview";
-import { timeline } from "./engine";
+import { timeline, type Event } from "./engine";
 
 import { ScoreBar, instruction, actionAt } from "./ScoreBar";
 
@@ -530,7 +530,11 @@ export function Studio({
                 n.hitStrings = a.hits.map((note) => note.s);
                 n.strikeSpacing = a.spread;
                 n.stride =
-                  secondsAt(strokes[which + 1]?.tick ?? to) - secondsAt(a.tick);
+                  secondsAt(strokes[which + 1]?.tick ?? to) -
+                  secondsAt(a.tick) +
+                  (!strokes[which + 1] && following
+                    ? secondsAt(following.tick) - secondsAt(from)
+                    : 0);
                 n.nextDir = following?.dir;
                 n.returnZ = following ? n.z(following.hits[0].s) : null;
                 n.strokeTime =
@@ -553,7 +557,8 @@ export function Studio({
                 (!n.still &&
                   (n.prepared ||
                     (n.strokeTime &&
-                      performance.now() - n.strokeTime < 750))) ||
+                      performance.now() - n.strokeTime <
+                        Math.max(750, n.stride * 1000)))) ||
                 n.stroke !== a ||
                 n.dirty
               ) {
@@ -929,14 +934,17 @@ export function Studio({
         <div id="stringGuide" className="srOnly" role="group" />
         {!hide && (
           <div className="moveLine" hidden={mode === "Play Along" && !inChange}>
-            <span>
+            <div className="changeDetails">
               {ev.notes.some((n) => n.f) &&
                 !GuitarMotion.guide(ev).some((g) => g.finger) && (
                   <strong>Diagram only</strong>
                 )}
-              <strong>{next ? "Next" : "Finish"}</strong>{" "}
-              {instruction(ev, next)}
-            </span>
+              {next && cues && ev.name !== next.name && next.notes.length ? (
+                <ChordChange current={ev} destination={next} left={left} />
+              ) : (
+                <span>{instruction(ev, next)}</span>
+              )}
+            </div>
             {inChange && (
               <button
                 onClick={() => {
@@ -1380,7 +1388,88 @@ export function Studio({
   );
 }
 
-function ChordChart({ event, left }: { event: any; left: boolean }) {
+function ChordChange({
+  current,
+  destination,
+  left,
+}: {
+  current: Event;
+  destination: Event;
+  left: boolean;
+}) {
+  function contacts(chord: Event) {
+    const guide = GuitarMotion.guide(chord);
+    return chord.notes
+      .filter((note) => note.f > 0)
+      .map((note) => ({
+        key: `${note.s}/${note.f}`,
+        label: `${guide[note.s].string}, fret ${note.f}`,
+        finger: Number(guide[note.s].finger) || 0,
+        name: guide[note.s].detail,
+      }));
+  }
+  const from = contacts(current);
+  const to = contacts(destination);
+  const movements = [1, 2, 3, 4].flatMap((finger) => {
+    const previous = from.filter((contact) => contact.finger === finger);
+    const upcoming = to.filter((contact) => contact.finger === finger);
+    if (!upcoming.length) return [];
+    const hold =
+      previous.length === upcoming.length &&
+      upcoming.every((contact) =>
+        previous.some((item) => item.key === contact.key),
+      );
+    return [
+      {
+        finger,
+        hold,
+        name: upcoming[0].name,
+        label: upcoming.map((contact) => contact.label).join(" · "),
+      },
+    ];
+  });
+  const unassigned = to.filter((contact) => !contact.finger);
+  const heldFingers = new Set(
+    movements.filter((move) => move.hold).map((move) => move.finger),
+  );
+  return (
+    <div className="changePreview">
+      <div>
+        <p className="changeHeading">
+          <strong>Next · {destination.name}</strong>
+          {current.notes.length
+            ? `Hold ${current.name} through its last attack, then change.`
+            : "Set your fingers during the rest."}
+        </p>
+        <ul className="changeFingers" aria-label="Next chord fingering">
+          {movements.map(({ finger, hold, name, label }) => (
+            <li key={finger} data-keep={hold || undefined}>
+              <b>
+                {hold ? "Keep" : "Place"} {name.toLowerCase()}
+              </b>{" "}
+              on {label}
+            </li>
+          ))}
+          {unassigned.map(({ key, label }) => (
+            <li key={key}>{label}</li>
+          ))}
+          {!to.length && <li>Lift your fretting fingers.</li>}
+        </ul>
+      </div>
+      <ChordChart event={destination} left={left} heldFingers={heldFingers} />
+    </div>
+  );
+}
+
+function ChordChart({
+  event,
+  left,
+  heldFingers,
+}: {
+  event: Event;
+  left: boolean;
+  heldFingers?: Set<number>;
+}) {
   const notes = event.notes.filter((n: any) => n.f > 0).map((n: any) => n.f);
   const base = Math.max(
     1,
@@ -1391,7 +1480,7 @@ function ChordChart({ event, left }: { event: any; left: boolean }) {
   return (
     <svg
       viewBox={`0 0 290 ${88 + rows * 36}`}
-      aria-label="Chord diagram. Circles are open strings, crosses are skipped strings."
+      aria-label={`${heldFingers ? "Next chord" : "Chord"} diagram for ${event.name}. Empty circles are open strings, crosses are skipped strings.`}
       role="img"
     >
       {Array.from({ length: rows + 1 }, (_, j) => (
@@ -1425,9 +1514,16 @@ function ChordChart({ event, left }: { event: any; left: boolean }) {
             <text x={x} y={32}>
               {n?.f ? "" : n ? "○" : "×"}
             </text>
-            {n?.f > 0 && (
+            {n && n.f > 0 && (
               <>
-                <circle cx={x} cy={y} r="14" fill="#ffcf90" />
+                <circle
+                  cx={x}
+                  cy={y}
+                  r="14"
+                  fill={
+                    heldFingers?.has(Number(g.finger)) ? "#b6e7cf" : "#ffcf90"
+                  }
+                />
                 <text x={x} y={y + 5} fill="#191815">
                   {g.finger || ""}
                 </text>

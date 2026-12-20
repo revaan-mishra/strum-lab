@@ -777,45 +777,73 @@ const GuitarMotion = (() => {
       this.done = t >= 1;
     }
     strike(neck, age) {
-      const down = neck.dir !== "u",
-        sign = down ? 1 : -1,
-        first = neck.hitRange?.[0] ?? (down ? this.low : this.high),
-        last =
-          neck.hitRange?.[1] ??
-          (down ? this.high : Math.max(this.low, this.high - 2));
-      const start = neck.z(first),
-        end = neck.z(last) - sign * 0.14;
-      const spacing = neck.strikeSpacing || (down ? 0.012 : 0.008),
-        duration =
-          first === last
-            ? 0.031
-            : (Math.abs(first - last) + 0.14 / 0.41) * spacing,
-        stroke = capture[down ? "down" : "up"],
-        u = clamp(age / duration),
-        reach = u,
-        recover = smooth(
-          (age - duration) /
-            clamp((neck.stride || 0.5) - duration - 0.009, 0.022, 0.55),
-        );
-      const z =
-        start +
-        (end - start) * reach +
-        ((neck.returnZ ?? start) - end) * recover;
-      this.squeeze(
-        Math.sin(reach * Math.PI) * 0.82 - 0.32 * Math.sin(recover * Math.PI),
-      );
+      const down = neck.dir !== "u";
+      const sign = down ? 1 : -1;
+      const first = neck.hitRange?.[0] ?? (down ? this.low : this.high);
+      const last =
+        neck.hitRange?.[1] ??
+        (down ? this.high : Math.max(this.low, this.high - 2));
+      const start = neck.z(first);
+      const target = neck.z(last);
+      const interval = neck.stride || 0.5;
+      const stringCount = Math.abs(first - last);
+      const spacing = neck.strikeSpacing || (down ? 0.012 : 0.008);
+      const pluck = first === last;
+      const muted = neck.dir === "x";
+      const contact = stringCount * spacing;
+      const measured = !pluck && !muted;
+      const follow = measured
+        ? Math.min(spacing * 0.72, Math.max(0, interval - contact) * 0.35)
+        : Math.min(pluck ? 0.042 : 0.075, interval * 0.45);
+      const duration = (measured ? contact : 0) + follow;
+
+      // The pick crosses each sounded string at its scheduled audio offset.
+      // Ease its first and last few millimetres, where its speed can change.
+      let z;
+      let end;
+      if (measured) {
+        const velocity = (target - start) / contact;
+        end = target + (velocity * follow) / 2;
+        if (age < contact) {
+          const t = Math.max(0, age);
+          const launch = Math.min(spacing * 0.5, 0.006);
+          const u = clamp(t / launch);
+          z = start + velocity * (t < launch ? launch * u * u * (2 - u) : t);
+        } else {
+          const u = clamp((age - contact) / Math.max(0.0001, follow));
+          z = target + velocity * follow * (u - 0.5 * u * u);
+        }
+      } else {
+        end = target - sign * (pluck ? 0.085 : 0.11);
+        z = start + (end - start) * smooth(age / duration);
+      }
+
+      const next = neck.returnZ ?? start;
+      const nextRoll = neck.nextDir === "u" ? -0.12 : 0.12;
+      const readyRoll = sign * 0.12;
+      const recoveryDuration = clamp(interval - duration, 0.001, 0.48);
+      const recovery = clamp((age - duration) / recoveryDuration);
+      const retreat = smooth(recovery);
+      const reach = smooth(age / duration);
+      const lift = Math.sin(Math.PI * retreat) ** 2;
+      const stroke = capture[down ? "down" : "up"];
+      const roll = stroke
+        ? sample(stroke.roll, reach) * Math.sin(Math.PI * reach) ** 2
+        : 0;
+      z += (next - end) * retreat;
+
+      this.squeeze((Math.sin(Math.PI * reach) ** 2 - 0.35 * lift) * 0.42);
       this.right.rotation.set(
-        sign * 0.12 * Math.cos(Math.PI * reach) +
-          0.12 * recover * (sign + (neck.nextDir === "u" ? -1 : 1)) +
-          (stroke ? sample(stroke.roll, u) : 0),
+        readyRoll -
+          0.2 * sign * reach +
+          (nextRoll - readyRoll + 0.2 * sign) * retreat +
+          roll,
         z * 0.105,
         -0.1,
       );
       this.right.position.set(
         23.8 + 0.068 * z * z,
-        0.083 +
-          (neck.dir === "p" ? 0.22 : 0.38) * Math.sin(recover * Math.PI) +
-          (neck.returnZ == null ? 0.28 * recover : 0),
+        0.083 + (pluck ? 0.16 : 0.46) * lift,
         z,
       );
     }

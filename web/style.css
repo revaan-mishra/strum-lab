@@ -2144,10 +2144,6 @@ select {
 .lane .tabs:focus-within {
   outline-offset: -3px;
 }
-.noteCues circle.sounded {
-  stroke: #fff;
-  stroke-width: 3px;
-}
 .necktop .pulse {
   display: none;
 }
@@ -2235,4 +2231,60 @@ select {
 }
 .moveLine[hidden] {
   display: none;
+}
+
+.changeDetails {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.changeHeading {
+  margin: 4px 0;
+}
+.changeFingers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  list-style: none;
+  margin: 5px 0;
+  padding: 0;
+}
+.changeFingers li {
+  border: 1px solid #ffffff20;
+  border-radius: 4px;
+  padding: 2px 7px;
+}
+.changeFingers b {
+  color: #ffd398;
+  font-weight: 600;
+}
+
+.songLookup {
+  margin: 14px 0 20px;
+}
+.songLookup h2 {
+  margin: 0 0 12px;
+}
+.songLookupImport {
+  margin: 12px 0 8px;
+}
+.songSources p {
+  margin: 14px 0 8px;
+}
+
+.changePreview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.changePreview svg {
+  display: block;
+  width: clamp(82px, 13vw, 120px);
+  height: clamp(66px, 10vw, 96px);
+  fill: #eadfcf;
+  text-anchor: middle;
+  font: 600 17px system-ui;
+}
+.changeFingers li[data-keep] b {
+  color: #b6e7cf;
 }
