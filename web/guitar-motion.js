@@ -311,11 +311,11 @@ const GuitarMotion = (() => {
       new T.MeshPhysicalMaterial({
         color: 0xfff8f5,
         map: complexion || null,
-        roughness: 0.69,
+        roughness: 0.6,
         normalMap: relief || null,
         normalScale: new T.Vector2(0.22, 0.22),
         roughnessMap: rough || null,
-        sheen: 0.14,
+        sheen: 0.22,
         sheenColor: 0xff956c,
         sheenRoughness: 0.72,
         side: T.DoubleSide,
