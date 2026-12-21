@@ -2288,3 +2288,38 @@ select {
 .changeFingers li[data-keep] b {
   color: #b6e7cf;
 }
+
+.homeMatches,
+.playableSongs,
+.songRecommendations {
+  margin-block: 16px 22px;
+}
+
+.homeMatches h3,
+.playableSongs h3,
+.songRecommendations h3,
+.songSources h3 {
+  margin-block: 0 8px;
+}
+
+.playableSongs h3 small {
+  margin-inline-start: 6px;
+  color: var(--soft);
+  font-weight: 500;
+}
+
+.recordingMatch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recordingMatch button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
+.recordingMatch + .recordingMatch {
+  margin-block-start: 8px;
+}

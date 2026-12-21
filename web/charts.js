@@ -91,6 +91,50 @@ const Songs = (() => {
   }
   const folk = "Traditional · melody",
     original = "Strum Lab · original";
+  function greensleeves() {
+    // Each line covers four bars. Durations count quarter notes in 6/8.
+    const phrases = [
+      ["Opening", "Am/1.5 C/1.5 G/1.5 Em/1.5 F/3 Am/1.5 E/1 -/0.5"],
+      ["Answer", "Am/1.5 C/1.5 G/1.5 Em/1.5 F/1.5 E/1.5 Am/2.5 -/0.5"],
+      ["High strain", "C/3 G/1.5 Em/1.5 Am/1.5 F/1.5 E/3"],
+      ["Final cadence", "C/3 G/1.5 Em/1.5 F/1.5 E/1.5 Am/3"],
+    ];
+    const text = phrases
+      .map(([section, line]) => "[" + section + "]\n" + line)
+      .join("\n");
+    const chords = phrases.flatMap(([, line]) => parse(line));
+    const parts = chords.map(({ notes, beats }, index) => {
+      if (!notes.length) return [];
+      const strings = notes.map(({ s }) => s);
+      const length = beats * 960;
+      if (index === chords.length - 1)
+        return [{ at: 0, length, strings, dir: "d", accent: true }];
+      const bass = strings[0];
+      const order = [bass, 3, 4, bass, 5, 4].slice(0, beats * 2);
+      return order.map((string, slot) => {
+        const next = order.indexOf(string, slot + 1);
+        const at = slot * 480;
+        return {
+          at,
+          length: (next === -1 ? length : next * 480) - at,
+          strings: [string],
+          dir: "p",
+          accent: slot === 0 || slot === 3,
+        };
+      });
+    });
+    return {
+      name: "Greensleeves",
+      by: "Traditional · picked accompaniment practice arrangement",
+      tip: "Alternate bass and treble strings in two groups of three eighth notes.",
+      speed: 108,
+      meter: 6,
+      denominator: 8,
+      unit: 1,
+      text,
+      parts,
+    };
+  }
   const built = [
     {
       name: "Ode to Joy",
@@ -144,6 +188,53 @@ const Songs = (() => {
       speed: 100,
       text: "A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7",
       unit: 4,
+    },
+    {
+      name: "Amazing Grace — melody",
+      by: "Traditional · melody practice arrangement",
+      tip: "Play the one-beat pickup, sustain the long notes and leave space after the second phrase.",
+      speed: 84,
+      meter: 3,
+      pickup: 960,
+      unit: 1,
+      text: `[Pickup and opening]
+4:0 | 3:0/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 3:0/2 4:2 | 4:0/2 4:0
+[Answer]
+3:0/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 2:3/4 | -/1 2:0
+[High phrase]
+2:3/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 3:0/2 4:2 | 4:0/2 4:0
+[Ending]
+3:0/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 3:0/4 -/1`,
+    },
+    greensleeves(),
+    {
+      name: "When the Saints Go Marching In",
+      by: "Traditional · melody practice arrangement",
+      tip: "Pick the three-beat pickup lightly and let the long notes ring before each answer.",
+      speed: 106,
+      meter: 4,
+      pickup: 2880,
+      unit: 1,
+      text: `[Pickup and call]
+2:1 1:0 1:1 | 1:3/4 | - 2:1 1:0 1:1 | 1:3/4
+[Answer]
+- 2:1 1:0 1:1 | 1:3/2 1:0/2 | 2:1/2 1:0/2 | 2:3/4
+[Middle phrase]
+- 1:0 1:0 2:3 | 2:1/4 | 1:0/2 1:3/2 | 1:3 1:1/3
+[Ending]
+-/2 1:0 1:1 | 1:3/2 1:0/2 | 2:1/2 2:3/2 | 2:1/4`,
+    },
+    {
+      name: "Apocalypse",
+      by: "Cigarettes After Sex · chord loop with suggested rhythm",
+      quality: "Chord sketch",
+      tip: "Practise the C → Am → Em → G6 loop with capo 5. The suggested strumming is for practice.",
+      capo: 5,
+      speed: 80,
+      meter: 4,
+      unit: 1,
+      text: "[Chord loop]\nC/4 Am/4 Em/4 G6/4",
+      patterns: ["d-du-udu", "d-du-udu", "d-du-udu", "d-du-udu"],
     },
   ];
   function estimate(x, rate, kind) {

@@ -367,3 +367,130 @@ test("a tie across a MusicXML barline extends its release without a second attac
     ],
   );
 });
+
+test("traditional practice arrangements keep phrase timing through the full ending at three speeds", () => {
+  const studies = [
+    {
+      name: "Amazing Grace — melody",
+      totalBeats: 48,
+      pickup: 1,
+      bar: 3,
+      clickUnit: 1,
+      restBeats: [23, 47],
+      strokes: 32,
+      ending: [43, 47, "p", 55],
+    },
+    {
+      name: "Greensleeves",
+      totalBeats: 48,
+      pickup: 0,
+      bar: 3,
+      clickUnit: 0.5,
+      restBeats: [11.5, 23.5],
+      strokes: 89,
+      ending: [45, 48, "d", 45],
+    },
+    {
+      name: "When the Saints Go Marching In",
+      totalBeats: 63,
+      pickup: 3,
+      bar: 4,
+      clickUnit: 1,
+      restBeats: [7, 15, 31, 47],
+      strokes: 31,
+      ending: [59, 63, "p", 60],
+    },
+  ];
+  for (const study of studies) {
+    const song = catalog.find(({ name }) => name === study.name);
+    assert.match(song.by, /practice arrangement/);
+    const { events, total } = timeline(song);
+    assert.equal(total, study.totalBeats * beat);
+    const baseline = compile(song, events);
+    assert.deepEqual(
+      events
+        .filter(({ notes }) => !notes.length)
+        .map(({ tick }) => tick / beat),
+      study.restBeats,
+    );
+    for (const rest of events.filter(({ notes }) => !notes.length)) {
+      assert.ok(
+        baseline.strokes.every(
+          ({ tick, end }) =>
+            end <= rest.tick || tick >= rest.tick + rest.duration,
+        ),
+        study.name,
+      );
+    }
+    const last = baseline.strokes.at(-1);
+    assert.deepEqual(
+      [last.tick / beat, last.end / beat, last.dir, last.hits[0].m],
+      study.ending,
+    );
+
+    for (const rate of [0.5, 0.75, 1]) {
+      const score = compile(song, events, "Score", 0, total, rate);
+      const secondsPerBeat = 60 / (song.speed * rate);
+      const origin = 0.5;
+      const hits = [];
+      const clicks = [];
+      const advance = scheduler(
+        score,
+        origin,
+        false,
+        (stroke, time, until) => hits.push({ stroke, time, until }),
+        (click, time) => clicks.push({ click, time }),
+      );
+      for (let now = 0; now < origin + score.span + 0.5; now += 0.023)
+        advance(now);
+      closeTo(score.span, study.totalBeats * secondsPerBeat);
+      assert.equal(hits.length, study.strokes);
+      assert.deepEqual(
+        hits.map(({ stroke }) => stroke),
+        baseline.strokes,
+      );
+      for (const { stroke, time, until } of hits) {
+        closeTo(time, origin + (stroke.tick / beat) * secondsPerBeat);
+        closeTo(until, origin + (stroke.end / beat) * secondsPerBeat);
+      }
+      assert.equal(clicks.length, study.totalBeats / study.clickUnit);
+      for (const [index, { click, time }] of clicks.entries()) {
+        const offset = index * study.clickUnit;
+        assert.equal(click.tick, offset * beat);
+        assert.equal(click.accent, (offset - study.pickup) % study.bar === 0);
+        closeTo(time, origin + offset * secondsPerBeat);
+      }
+    }
+  }
+});
+
+test("Apocalypse opens as a capo-five chord loop with a suggested strum", () => {
+  const song = catalog.find(({ name }) => name === "Apocalypse");
+  assert.equal(song.capo, 5);
+  assert.equal(song.quality, "Chord sketch");
+  assert.match(song.by, /Cigarettes After Sex.*chord loop.*suggested rhythm/);
+  const { events, total } = timeline(song);
+  assert.deepEqual(
+    events.map(({ name }) => name),
+    ["C", "Am", "Em", "G6"],
+  );
+  assert.deepEqual(
+    events.at(-1).notes.map(({ m }) => m),
+    [48, 52, 55, 60, 64, 69],
+  );
+  assert.equal(total, 16 * beat);
+  const score = compile(song, events);
+  assert.deepEqual(
+    score.strokes
+      .filter(({ index }) => index === 3)
+      .map(({ tick, dir }) => [tick / beat - 12, dir]),
+    [
+      [0, "d"],
+      [1, "d"],
+      [1.5, "u"],
+      [2.5, "u"],
+      [3, "d"],
+      [3.5, "u"],
+    ],
+  );
+});

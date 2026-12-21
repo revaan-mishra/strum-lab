@@ -75,9 +75,9 @@ function arrangement(b: Song, i: number): Song {
   const song: Song = {
     unit: 1,
     meter: b.unit === 3 ? 3 : 4,
-    ...b,
     id: "library-" + i,
     quality: "Timed score",
+    ...b,
   };
   const tokens = song.text.split(" ");
   if (b.name === "House of the Rising Sun") {
@@ -107,7 +107,7 @@ function arrangement(b: Song, i: number): Song {
           };
         });
       });
-  } else if (b.unit >= 2) {
+  } else if (b.unit >= 2 && !b.patterns && !b.parts) {
     song.quality = "Rhythm study";
     song.fitPattern = true;
     song.patterns = tokens.map((_, j) =>

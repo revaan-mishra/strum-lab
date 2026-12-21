@@ -12,7 +12,11 @@ The included arrangements are teaching studies. Written parts follow their score
 
 ## Find a song
 
-Search by title or artist from Home or Songs. The hosted app uses iTunes to identify songs and links to separate chord and tab sites for charts. In **Paste or import a chart**, enter a chord sheet or text tab or load a Guitar Pro or MusicXML score, then select **Save & play**. Audio is optional. The local server also supports direct Chords & Tabs lookup when the provider is reachable.
+Search by title or artist from Home or Songs. Playable matches open built-in studies and saved arrangements in Studio. Recommendations suggest related arrangements based on shared chords, playing format and tempo.
+
+**Search online** uses iTunes for title and artist metadata. Choose a match to refine searches on external chord and tab sites. You can also open any playable arrangement with the same title and artist. These matches use metadata alone and do not verify alignment to a recording. The optional local server also supports integrated Chords & Tabs lookup when the provider is reachable.
+
+In **Paste or import a chart**, enter a chord sheet or text tab or load a Guitar Pro or MusicXML file, then select **Save & play**. Use **Open score link** to import Guitar Pro, MusicXML, text tab or ChordPro from a direct public HTTPS file URL when the source permits cross-origin requests (CORS). If the host blocks the request, download the score and use **Choose a file**. Audio is optional.
 
 ## Run a copy
 

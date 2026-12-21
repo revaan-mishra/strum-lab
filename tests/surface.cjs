@@ -46,10 +46,39 @@ const measured = JSON.parse(
   }
   return result;
  }
+ // Compare the distal thumb surface with the curved rear of LiveNeck's neck.
+ function thumbClearance(){
+   const {skinIndex,skinWeight}=geo.attributes;
+   let gap=Infinity, highest=-Infinity;
+   for(let i=0;i<pos.count;i++){
+     const point=vertices[i];
+     let weight=0, distal=0;
+     for(let slot=0;slot<4;slot++){
+       const offset=i*4+slot, bone=skinIndex.array[offset];
+       if(bone>=1 && bone<=3) weight+=skinWeight.array[offset];
+       if(bone===3) distal+=skinWeight.array[offset];
+     }
+     if(weight>=.55) highest=Math.max(highest,point.y);
+     if(distal<.55 || Math.abs(point.z)>.55) continue;
+     let low=0,high=1;
+     for(let j=0;j<14;j++){
+       const t=(low+high)/2,u=1-t;
+       const z=-1.325*u**3-3.96*u*u*t+3.96*u*t*t+1.325*t**3;
+       if(z<point.z) low=t;
+       else high=t;
+     }
+     const t=(low+high)/2;
+     const rear=-.18-2.28*t*(1-t);
+     gap=Math.min(gap,rear-point.y);
+   }
+   return {gap,highest};
+ }
  const rows={};
+ const thumb={};
  for(const token of ['Am','C','G','D','F','B','6:4','6:24','1:24']){
    const e=Songs.parse(token)[0];p.now=null;p.prepare(neck,e);p.move(1);
    rows[token]=evaluate(e);
+   if (e.notes.some(n=>n.f>0 && n.f<=20)) thumb[token]=thumbClearance();
  }
  const a=Songs.parse('Am')[0], b=Songs.parse('C')[0];
  p.now=null;p.prepare(neck,a);p.move(1);p.prepare(neck,b);
@@ -58,14 +87,14 @@ const measured = JSON.parse(
    p.move(i/10);
    rows.anchors.push(evaluate({notes:a.notes.filter(n=>n.s===2||n.s===4)}));
  }
- return JSON.stringify(rows);
+ return JSON.stringify({rows,thumb});
 })()`,
     c,
   ),
 );
 const { test } = require("node:test"),
   assert = require("node:assert/strict");
-for (const [name, contacts] of Object.entries(measured)) {
+for (const [name, contacts] of Object.entries(measured.rows)) {
   test(name + " — skin to string centerline", () => {
     const rows = name === "anchors" ? contacts.flat() : contacts;
     assert.ok(rows.length > 0);
@@ -77,3 +106,13 @@ for (const [name, contacts] of Object.entries(measured)) {
     }
   });
 }
+
+test("thumb pad stays close to the rear of the neck without passing through it", () => {
+  for (const [name, { gap, highest }] of Object.entries(measured.thumb)) {
+    assert.ok(highest < 0, `${name}: thumb skin above the fretboard`);
+    assert.ok(
+      gap >= -0.045 && gap <= 0.125,
+      `${name} distal thumb clearance ${gap.toFixed(4)}`,
+    );
+  }
+});

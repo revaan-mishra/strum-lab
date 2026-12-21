@@ -555,11 +555,11 @@ export function Studio({
               }
               if (
                 (!n.still &&
-                  (n.prepared ||
+                  (n.stroke !== a ||
+                    n.prepared ||
                     (n.strokeTime &&
                       performance.now() - n.strokeTime <
                         Math.max(750, n.stride * 1000)))) ||
-                n.stroke !== a ||
                 n.dirty
               ) {
                 n.stroke = a;

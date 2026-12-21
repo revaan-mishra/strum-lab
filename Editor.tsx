@@ -1,6 +1,6 @@
-import React, { useState as state, useEffect as effect } from "react";
+import React, { useState as state, useEffect as effect, useRef } from "react";
 
-import { ArrowRight, X, Upload } from "lucide-react";
+import { ArrowRight, Link, X, Upload } from "lucide-react";
 
 import { timeline, scoreFile, draft } from "./engine";
 
@@ -9,6 +9,7 @@ import { blobDB } from "./storage";
 import { RhythmEditor } from "./RhythmEditor";
 
 import { audio, $, saveFile } from "./shared";
+import { fetchScoreFile } from "./scoreLink";
 
 export async function recognize(f: Blob) {
   if (location.hostname !== "127.0.0.1")
@@ -33,10 +34,14 @@ export function Editor({ item, close, save }: any) {
     [error, err] = state(""),
     [raw, text] = state(""),
     [mel, melody] = state(false),
-    [busy, b] = state(false);
+    [busy, b] = state(false),
+    [showScoreLink, setShowScoreLink] = state(false),
+    [scoreLink, setScoreLink] = state("");
+  const linkRequest = useRef<AbortController | null>(null);
   const change = (v: any) => set((s: any) => ({ ...s, ...v }));
   effect(() => {
     $("editor").showModal();
+    return () => linkRequest.current?.abort();
   }, []);
   async function load(f: File) {
     if (!f) return;
@@ -93,6 +98,26 @@ export function Editor({ item, close, save }: any) {
       b(false);
     }
   }
+  async function openScoreLink(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || linkRequest.current) return;
+    const request = new AbortController();
+    linkRequest.current = request;
+    b(true);
+    err("");
+    try {
+      const file = await fetchScoreFile(scoreLink, request.signal);
+      if (request.signal.aborted) return;
+      setShowScoreLink(false);
+      setScoreLink("");
+      await load(file);
+    } catch (e) {
+      if (!request.signal.aborted) err(e.message);
+    } finally {
+      linkRequest.current = null;
+      if (!request.signal.aborted) b(false);
+    }
+  }
   const field = (label: string, k: string, type = "text", step = 1) => (
     <label>
       {label}
@@ -129,11 +154,41 @@ export function Editor({ item, close, save }: any) {
             onChange={(e) => load(e.target.files[0])}
           />
         </label>
+        <button
+          type="button"
+          aria-expanded={showScoreLink}
+          aria-controls="score-link-form"
+          disabled={busy}
+          onClick={() => setShowScoreLink(!showScoreLink)}
+        >
+          <Link size={16} /> Open score link
+        </button>
         <label>
           <input type="checkbox" checked={mel} onChange={() => melody(!mel)} />{" "}
           Detect melody instead of chords
         </label>
       </div>
+      <form id="score-link-form" hidden={!showScoreLink} onSubmit={openScoreLink}>
+        {showScoreLink && (
+          <>
+            <label>
+              Direct HTTPS file URL
+              <input
+                autoFocus
+                type="url"
+                placeholder="https://publisher.com/song.musicxml"
+                required
+                disabled={busy}
+                value={scoreLink}
+                onChange={(event) => setScoreLink(event.target.value)}
+              />
+            </label>
+            <button type="submit" disabled={busy}>
+              {busy ? "Opening…" : "Open link"}
+            </button>
+          </>
+        )}
+      </form>
       <div className="formgrid">
         {field("Song title", "name")}
         {field("Artist", "by")}
@@ -245,7 +300,7 @@ export function Editor({ item, close, save }: any) {
           Detach audio
         </button>
       )}
-      {error && <p className="gold">{error}</p>}
+      {error && <p className="gold" role="status">{error}</p>}
       <button
         className="primary"
         disabled={busy}

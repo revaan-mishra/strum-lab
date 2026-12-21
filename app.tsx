@@ -34,6 +34,7 @@ import { quality, identity } from "./engine";
 import { createRoot } from "react-dom/client";
 
 import { Online } from "./Search";
+import { findPlayable, recommendSongs } from "./discovery";
 
 import { Studio } from "./Studio";
 
@@ -93,7 +94,14 @@ function App() {
     [drawer, toggle] = state(false),
     [back, setBack] = state<any>(null),
     [notice, say] = state("");
-  const all: Song[] = [...songs, ...catalog],
+  const playableSaved: Song[] = React.useMemo(
+    () => songs.filter(valid),
+    [songs],
+  );
+  const all: Song[] = React.useMemo(
+      () => [...playableSaved, ...catalog],
+      [playableSaved],
+    ),
     song = valid(current)
       ? (!current.id &&
           !current.version &&
@@ -211,11 +219,44 @@ function App() {
   const lastSection = timeline(song).sections.find(
     (s) => s.start <= saved && s.end >= saved,
   )?.name;
-  const matches = all.filter((s) =>
-    (s.name + " " + s.by + " " + s.text)
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+  const matches = findPlayable(all, query);
+  const recommendations = React.useMemo(
+    () => recommendSongs(all, song, identity, (item) => timeline(item).events),
+    [all, song],
   );
+  function playableEntry(s: Song, i: number, reason?: string) {
+    const savedArrangement = playableSaved.includes(s);
+    return (
+      <button className="entry grow" onClick={() => open(s)}>
+        {art(i)}
+        <span className="grow">
+          {s.name}
+          <em>
+            {s.by || "Unknown artist"} ·{" "}
+            {savedArrangement ? "Saved" : "Built-in"}
+            {reason ? " · " + reason : " · " + s.speed + " BPM · " + quality(s)}
+            {s.capo ? " · Capo " + s.capo : ""}
+          </em>
+        </span>
+        <Play size={17} />
+      </button>
+    );
+  }
+  function recommendedSection() {
+    return (
+      <section
+        className="songRecommendations"
+        aria-label="Recommended practice"
+      >
+        <h3>Practise next</h3>
+        {recommendations.map(({ song: next, reason }, i) => (
+          <div className="row line" key={identity(next)}>
+            {playableEntry(next, i, reason)}
+          </div>
+        ))}
+      </section>
+    );
+  }
   const add = () =>
     setEdit({ name: "", by: "", text: "", speed: 80, meter: 4, unit: 4 });
   async function restore(file: File) {
@@ -312,19 +353,19 @@ function App() {
               <Find q={query} set={search} text="Search for a song or artist" />
               <button className="primary">Find songs</button>
             </form>
-            {query.trim() &&
-              matches.slice(0, 4).map((s) => (
-                <button
-                  key={identity(s)}
-                  className="entry line"
-                  onClick={() => open(s)}
-                >
-                  {s.name}{" "}
-                  <em>
-                    {s.by} · {quality(s)}
-                  </em>
-                </button>
-              ))}
+            {query.trim() && (
+              <section className="homeMatches" aria-label="Playable matches">
+                <h3>Playable matches</h3>
+                {matches.slice(0, 4).map((s, i) => (
+                  <div className="row line" key={identity(s)}>
+                    {playableEntry(s, i)}
+                  </div>
+                ))}
+                {!matches.length && (
+                  <p>No playable matches. Find songs to search chart sites.</p>
+                )}
+              </section>
+            )}
 
             <div className="hero">
               <div className="eyebrow">
@@ -396,8 +437,8 @@ function App() {
             </div>
             <div className="columns">
               <section>
-                <h3>{recent.length ? "Recently played" : "Start here"}</h3>
-                {(recent.length ? recent : catalog.slice(2, 6)).map((s, i) => (
+                {recent.length > 0 && <h3>Recently played</h3>}
+                {recent.map((s, i) => (
                   <button
                     className="entry line"
                     key={identity(s)}
@@ -413,6 +454,7 @@ function App() {
                     <Play size={16} />
                   </button>
                 ))}
+                {recommendedSection()}
               </section>
               <aside>
                 <h3>Practice history</h3>
@@ -449,45 +491,49 @@ function App() {
                 <Plus /> Add song
               </button>
             </div>
-            <Online query={query} search={search} open={open} edit={setEdit} />
-            <p>My library · {matches.length}</p>
-            {!matches.length && (
-              <div className="emptyState">
-                No saved songs match “{query}”.{" "}
-                <button onClick={() => search("")}>Show all songs</button>
-              </div>
-            )}
-            {matches.map((s, i) => (
-              <div className="row line" key={i}>
-                <button className="entry grow" onClick={() => open(s)}>
-                  {art(i)}
-                  <span className="grow">
-                    {s.name}
-                    <em>
-                      {s.by} · {s.speed} BPM · {quality(s)}
-                      {s.capo ? " · Capo " + s.capo : ""}
-                    </em>
-                  </span>
-                  <Play size={17} />
-                </button>
-                <button onClick={() => setEdit({ ...s })}>
-                  {songs.includes(s) ? "Edit" : "Adapt"}
-                </button>
-                {songs.includes(s) && (
-                  <button
-                    aria-label={"Remove " + s.name}
-                    onClick={() => {
-                      if (confirm("Remove " + s.name + " from your shelf?")) {
-                        setSongs(songs.filter((v: Song) => v !== s));
-                        if (identity(s) === identity(song)) select(starter);
-                      }
-                    }}
-                  >
-                    <X size={17} />
-                  </button>
+            <Online
+              query={query}
+              search={search}
+              open={open}
+              edit={setEdit}
+              playable={all}
+            >
+              {!query.trim() && recommendedSection()}
+              <section
+                className="playableSongs"
+                aria-label="Playable arrangements"
+              >
+                <h3>
+                  Playable arrangements <small>{matches.length}</small>
+                </h3>
+                {!matches.length && (
+                  <p role="status">No playable arrangements match “{query}”.</p>
                 )}
-              </div>
-            ))}
+                {matches.map((s, i) => (
+                  <div className="row line" key={identity(s)}>
+                    {playableEntry(s, i)}
+                    <button onClick={() => setEdit({ ...s })}>
+                      {playableSaved.includes(s) ? "Edit" : "Adapt"}
+                    </button>
+                    {playableSaved.includes(s) && (
+                      <button
+                        aria-label={"Remove " + s.name}
+                        onClick={() => {
+                          if (
+                            confirm("Remove " + s.name + " from your shelf?")
+                          ) {
+                            setSongs(songs.filter((v: Song) => v !== s));
+                            if (identity(s) === identity(song)) select(starter);
+                          }
+                        }}
+                      >
+                        <X size={17} />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </section>
+            </Online>
           </>
         )}
         {page === "Studio" && (

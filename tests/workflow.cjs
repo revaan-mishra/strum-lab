@@ -16,6 +16,20 @@ async function setup(context, appOrigin = origin) {
       url.origin === "https://itunes.apple.com" &&
       url.pathname === "/search"
     ) {
+      if (url.searchParams.get("term") === "Apocalypse Cigarettes After Sex") {
+        return route.fulfill({
+          headers: { "access-control-allow-origin": "*" },
+          json: {
+            results: [
+              {
+                trackId: 3,
+                trackName: "Apocalypse",
+                artistName: "Cigarettes After Sex",
+              },
+            ],
+          },
+        });
+      }
       assert.equal(url.searchParams.get("term"), "Blackbird Beatles");
       return route.fulfill({
         headers: { "access-control-allow-origin": "*" },
@@ -148,6 +162,26 @@ async function main() {
       "Backup restored both arrangements without duplicating them on reimport",
     );
 
+    await nav(restored, "Home").click();
+    const recommendations = restored.getByRole("region", {
+      name: "Recommended practice",
+    });
+    await recommendations
+      .getByRole("button", { name: /Shares/ })
+      .first()
+      .waitFor();
+    const homeQuery = restored.getByRole("searchbox");
+    await homeQuery.fill("frere jacqes");
+    const homeMatches = restored.getByRole("region", {
+      name: "Playable matches",
+    });
+    await homeMatches
+      .getByRole("button", { name: /Frère Jacques.*Built-in/ })
+      .click();
+    await restored
+      .getByRole("heading", { name: "Frère Jacques", exact: true })
+      .waitFor();
+    await nav(restored, "Songs").click();
     const query = restored.getByRole("searchbox", { name: "Song or artist" });
     await query.fill("Workflow missing song");
     await query.press("Enter");
@@ -155,8 +189,10 @@ async function main() {
       .getByText("Test search unavailable", { exact: true })
       .waitFor();
     assert.equal(await button(restored, "Search online").isEnabled(), true);
-    await query.fill(title);
+    await query.fill("workflwo test");
     assert.equal(await entries(restored).count(), 2);
+    await entries(restored).first().click();
+    await restored.getByRole("heading", { name: title, exact: true }).waitFor();
     console.log("Failed search recovered and preserved local filtering");
     const hosted = await setup(
       await browser.newContext(),
@@ -197,8 +233,35 @@ async function main() {
     await hosted
       .getByRole("heading", { name: "Blackbird", exact: true })
       .waitFor();
+    await nav(hosted, "Home").click();
+    await hosted.getByRole("searchbox").fill("Blackbird Beatles");
+    await button(hosted, "Find songs").click();
+    const playable = hosted.getByRole("region", {
+      name: "Playable arrangements",
+    });
+    await playable.getByRole("button", { name: /Blackbird.*Saved/ }).waitFor();
+    await button(hosted, "Play Blackbird").click();
+    await hosted
+      .getByRole("heading", { name: "Blackbird", exact: true })
+      .waitFor();
     console.log(
-      "Hosted search connects charts to Studio without an audio upload",
+      "Hosted search supports importing a chart and playing an already-saved iTunes match",
+    );
+    await nav(hosted, "Home").click();
+    const discovery = hosted.getByRole("searchbox");
+    await discovery.fill("Apoclaypse Cigarettes");
+    await hosted
+      .getByRole("region", { name: "Playable matches" })
+      .getByRole("button", { name: /Apocalypse.*Built-in/ })
+      .waitFor();
+    await discovery.fill("Apocalypse Cigarettes After Sex");
+    await button(hosted, "Find songs").click();
+    await button(hosted, "Play Apocalypse").click();
+    await hosted
+      .getByRole("heading", { name: "Apocalypse", exact: true })
+      .waitFor();
+    console.log(
+      "Apocalypse matches a misspelled local query and a hosted recording",
     );
     const mobile = await setup(await browser.newContext());
     await add(mobile, "Am C G D A");

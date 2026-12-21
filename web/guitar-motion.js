@@ -48,6 +48,9 @@ const GuitarMotion = (() => {
       x = y.clone().cross(d);
     return M().makeBasis(x, y, d).setPosition(a);
   }
+  const reach = lengths.map((segments) =>
+    segments.reduce((sum, size) => sum + size),
+  );
   const bind = [
     M(),
     ...rest.flatMap((c) => c.slice(1).map((b, i) => basis(c[i], b))),
@@ -333,8 +336,7 @@ const GuitarMotion = (() => {
       apply(palm, chains) {
         bones[0].matrix.copy(palm);
         chains.slice(1).forEach((c, i) => {
-          const extension =
-            c[0].distanceTo(c[3]) / lengths[i + 1].reduce((a, b) => a + b);
+          const extension = c[0].distanceTo(c[3]) / reach[i + 1];
           mesh.morphTargetInfluences[i] = smooth((extension - 0.4) / 0.59);
         });
         sleeve.matrixAutoUpdate = false;
@@ -518,7 +520,6 @@ const GuitarMotion = (() => {
     let best,
       loss = Infinity;
     // Fit the palm to the player's reach once per grip, outside the per-frame solve.
-    const lengthsByFinger = lengths.map((row) => row.reduce((x, y) => x + y));
     for (const tilt of [preferred, -0.28, 0.19, -0.49, 0.38]) {
       const q = M()
         .makeRotationY(tilt)
@@ -539,7 +540,7 @@ const GuitarMotion = (() => {
               dx = x + base.x - v.x,
               dz = z + base.z - v.z;
             const ratio =
-              Math.hypot(dx, 0.61 + base.y - v.y, dz) / lengthsByFinger[i + 1];
+              Math.hypot(dx, 0.61 + base.y - v.y, dz) / reach[i + 1];
             const bar = barre?.finger === i + 1;
             lossAt +=
               20000 *
@@ -563,8 +564,7 @@ const GuitarMotion = (() => {
     const tips = targets.map((t, i) => {
       if (t) return t;
       const knuckle = rest[i + 1][0].clone().applyMatrix4(relaxedPalm);
-      const reach = lengths[i + 1].reduce((a, b) => a + b) * 0.77;
-      return knuckle.add(V(-0.12, 0.49, reach));
+      return knuckle.add(V(-0.12, 0.49, reach[i + 1] * 0.77));
     });
     return {
       name: e.name,
@@ -629,6 +629,7 @@ const GuitarMotion = (() => {
           ...this.now,
           name: e.name,
           barre: null,
+          articulation: null,
           targets: [null, null, null, null],
           tips: this.now.tips.map((tip, i) => {
             const u = tip.clone();
@@ -714,30 +715,35 @@ const GuitarMotion = (() => {
           couplings[h] += envelope * clamp(0.32 * (bend - 0.75), -0.23, 0.23);
         }
       }
+      // Resume from the bend and collision deflection the player last saw.
+      const start = a.articulation;
+      const resume = start ? smooth(t / 0.32) : 1;
+      const barre = rolls.map((_, i) => {
+        const from = start?.barre[i] ?? Number(a.barre?.finger === i);
+        return from * (1 - blend) + Number(b.barre?.finger === i) * blend;
+      });
+      if (start) {
+        for (let i = 1; i < 5; i++) {
+          rolls[i] = start.rolls[i] * (1 - resume) + rolls[i] * resume;
+          couplings[i] =
+            start.couplings[i] * (1 - resume) + couplings[i] * resume;
+        }
+      }
       const articulate = (root, i) => {
-        const amount =
-          (a.barre?.finger === i ? 1 - blend : 0) +
-          (b.barre?.finger === i ? blend : 0);
-        // Let the index roll onto its side. Bend toward the nut, never over the barre.
-        const pole = V(rolls[i] - 0.82 * amount, 1 - 1.245 * amount, -0.16);
+        // Roll the barre finger onto its side and bend toward the nut.
+        const pole = V(rolls[i] - 0.82 * barre[i], 1 - 1.245 * barre[i], -0.16);
         return solve(root, tips[i - 1], i, rolls[i], pole, couplings[i]);
       };
       const chains = rest.map((c, i) => {
         const root = c[0].clone().applyMatrix4(palm);
         if (i === 0) {
-          const q = [root];
-          for (const d of [
-            V(-0.18, -0.08, 1),
-            V(0.48, 0.38, 1),
-            V(0.23, 0.53, 1),
-          ])
-            q.push(
-              q
-                .at(-1)
-                .clone()
-                .addScaledVector(d.normalize(), lengths[0][q.length - 1]),
-            );
-          return q;
+          // The thumb opposes the fingers below the curved rear of the neck.
+          const thumbTip = V(
+            root.x + 0.55,
+            -0.82,
+            clamp(z + 1.95 - 0.15 * barre[1], -0.46, 0.37),
+          );
+          return solve(root, thumbTip, i, 0, V(-0.76, -1, 0.02), 1.48);
         }
         return articulate(root, i);
       });
@@ -758,7 +764,7 @@ const GuitarMotion = (() => {
                 a[j + 1].distanceTo(b[k]),
               );
           if (gap >= 0.64) continue;
-          const push = Math.min(0.11, (0.64 - gap) * 0.32);
+          const push = resume * Math.min(0.11, (0.64 - gap) * 0.32);
           rolls[i] -= push;
           rolls[i + 1] += push;
           for (const h of [i, i + 1]) chains[h] = articulate(chains[h][0], h);
@@ -772,6 +778,7 @@ const GuitarMotion = (() => {
         tilt,
         tips,
         barre: blend > 0.5 ? b.barre : a.barre,
+        articulation: t < 1 ? { barre, rolls, couplings } : null,
         targets: b.targets,
       };
       this.done = t >= 1;

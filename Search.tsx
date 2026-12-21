@@ -1,12 +1,28 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Search, ArrowUpRight, Play, ChevronRight } from "lucide-react";
-import { timeline } from "./engine";
+import { Song, identity, timeline } from "./engine";
+import { matchingRecording, normalizeSongText } from "./discovery";
 type SongMatch = { trackId: number; trackName: string; artistName: string };
 const localServer = ["127.0.0.1", "localhost", "[::1]"].includes(
   location.hostname,
 );
 
-export function Online({ query, search, open, edit }: any) {
+type OnlineProps = {
+  query: string;
+  search: (value: string) => void;
+  open: (song: Song) => void;
+  edit: (song: Song) => void;
+  playable: Song[];
+  children: React.ReactNode;
+};
+export function Online({
+  query,
+  search,
+  open,
+  edit,
+  playable,
+  children,
+}: OnlineProps) {
   const [rows, set] = useState<any[]>([]),
     [status, msg] = useState(""),
     [hit, choose] = useState<any>(),
@@ -46,7 +62,9 @@ export function Online({ query, search, open, edit }: any) {
             typeof item.artistName !== "string"
           )
             return false;
-          const name = `${item.trackName}|${item.artistName}`.toLowerCase();
+          const name = [item.trackName, item.artistName]
+            .map(normalizeSongText)
+            .join("|");
           if (names.has(name)) return false;
           names.add(name);
           return true;
@@ -64,7 +82,10 @@ export function Online({ query, search, open, edit }: any) {
     };
   }, [submitted]);
   const pending = useRef<AbortController>();
-  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (localServer && query.trim().length >= 2) void load();
+    return () => pending.current?.abort();
+  }, []);
   async function load(item?: any) {
     const q = query.trim();
     if (q.length < 2) return msg("Enter a song or artist first.");
@@ -129,164 +150,195 @@ export function Online({ query, search, open, edit }: any) {
     : submitted;
   const terms = encodeURIComponent(chartQuery);
   return (
-    <section className="panel songLookup" aria-label="Find guitar charts">
-      <h2>Find guitar chords and tabs</h2>
-      <form
-        className="find online"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (busy || query.trim().length < 2) return;
-          setSubmitted(query.trim());
-          if (localServer) void load();
-        }}
-      >
-        <Search size={19} />
-        <input
-          type="search"
-          aria-label="Song or artist"
-          value={query}
-          onChange={(e) => {
-            pending.current?.abort();
-            wait(false);
-            set([]);
-            setSubmitted("");
-            choose(null);
-            msg("");
-            search(e.target.value);
+    <>
+      <section className="panel songLookup" aria-label="Find guitar charts">
+        <h2>Find guitar chords and tabs</h2>
+        <form
+          className="find online"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (busy || query.trim().length < 2) return;
+            setSubmitted(query.trim());
+            if (localServer) void load();
           }}
-          placeholder="Song title or artist"
-        />
-        <button className="primary" disabled={busy || query.trim().length < 2}>
-          {busy ? "Searching…" : "Search online"}
-        </button>
-      </form>
-      {status && <p role="status">{status}</p>}
-      {hit && (
-        <section className="panel">
-          <h3>{hit.s.name}</h3>
-          <p>
-            {hit.s.text.slice(0, 95)}
-            {hit.s.text.length > 95 ? "…" : ""}
-          </p>
-          <p>
-            {hit.warning ||
-              "Estimated rhythm · 80 BPM. Check the capo and any ornaments in the original."}
-          </p>
-          {!hit.warning && (
-            <button className="primary" onClick={() => open(hit.s)}>
-              <Play size={16} />
-              Play now
-            </button>
-          )}
-          <button onClick={() => edit(hit.s)}>Edit & save</button>
-          <a target="_blank" rel="noreferrer" href={hit.s.link}>
-            Source <ArrowUpRight size={14} />
-          </a>
-        </section>
-      )}
-      {rows.length > 0 && (
-        <>
-          <h3>Online versions</h3>
-          <div className="versions">
-            {rows.map((x) => (
-              <div className="row" key={x.slug}>
-                <button className="entry grow" onClick={() => load(x)}>
-                  <span className="grow">
-                    {x.title}
-                    <em>
-                      {x.kind} · {x.version} · Chords & Tabs
-                    </em>
-                  </span>
-                  <ChevronRight size={16} />
-                </button>
-                <a
-                  href={x.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label="Original chart"
-                >
-                  <ArrowUpRight size={17} />
-                </a>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-      {findingSongs && <p role="status">Looking up song titles and artists…</p>}
-      {songMatches.length > 0 && (
-        <div className="songSources">
-          <p>
-            Song matches from iTunes. Choose one to target your chord and tab
-            search.
-          </p>
-          <div className="tools wrap">
-            {songMatches.map((item) => (
-              <button
-                key={item.trackId}
-                aria-pressed={match?.trackId === item.trackId}
-                onClick={() => setMatch(item)}
-              >
-                {item.trackName} · {item.artistName}
+        >
+          <Search size={19} />
+          <input
+            type="search"
+            aria-label="Song or artist"
+            value={query}
+            onChange={(e) => {
+              pending.current?.abort();
+              wait(false);
+              set([]);
+              setSubmitted("");
+              choose(null);
+              msg("");
+              search(e.target.value);
+            }}
+            placeholder="Song title or artist"
+          />
+          <button
+            className="primary"
+            disabled={busy || query.trim().length < 2}
+          >
+            {busy ? "Searching…" : "Search online"}
+          </button>
+        </form>
+      </section>
+      {children}
+      <section
+        className="panel songLookup"
+        aria-label="Online chart sources and import"
+      >
+        {status && <p role="status">{status}</p>}
+        {hit && (
+          <section className="panel">
+            <h3>{hit.s.name}</h3>
+            <p>
+              {hit.s.text.slice(0, 95)}
+              {hit.s.text.length > 95 ? "…" : ""}
+            </p>
+            <p>
+              {hit.warning ||
+                "Estimated rhythm · 80 BPM. Check the capo and any ornaments in the original."}
+            </p>
+            {!hit.warning && (
+              <button className="primary" onClick={() => open(hit.s)}>
+                <Play size={16} />
+                Play now
               </button>
-            ))}
+            )}
+            <button onClick={() => edit(hit.s)}>Edit & save</button>
+            <a target="_blank" rel="noreferrer" href={hit.s.link}>
+              Source <ArrowUpRight size={14} />
+            </a>
+          </section>
+        )}
+        {rows.length > 0 && (
+          <>
+            <h3>Online versions</h3>
+            <div className="versions">
+              {rows.map((x) => (
+                <div className="row" key={x.slug}>
+                  <button className="entry grow" onClick={() => load(x)}>
+                    <span className="grow">
+                      {x.title}
+                      <em>
+                        {x.kind} · {x.version} · Chords & Tabs
+                      </em>
+                    </span>
+                    <ChevronRight size={16} />
+                  </button>
+                  <a
+                    href={x.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Original chart"
+                  >
+                    <ArrowUpRight size={17} />
+                  </a>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+        {findingSongs && (
+          <p role="status">Looking up song titles and artists…</p>
+        )}
+        {songMatches.length > 0 && (
+          <div className="songSources">
+            <h3>iTunes song matches</h3>
+            <div className="versions">
+              {songMatches.map((item) => {
+                const arrangements = matchingRecording(
+                  playable,
+                  item.trackName,
+                  item.artistName,
+                );
+                return (
+                  <div className="recordingMatch" key={item.trackId}>
+                    <button
+                      aria-pressed={match?.trackId === item.trackId}
+                      title="Use this title and artist on chart sites"
+                      onClick={() => setMatch(item)}
+                    >
+                      {item.trackName} · {item.artistName}
+                    </button>
+                    {arrangements.map((song, index) => (
+                      <button
+                        className="primary"
+                        key={identity(song)}
+                        onClick={() => open(song)}
+                      >
+                        <Play size={15} />
+                        Play {song.name}
+                        {arrangements.length > 1 &&
+                          ` · ${song.speed} BPM${song.capo ? ` · Capo ${song.capo}` : ""} · Version ${index + 1}`}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
-      {submitted.length >= 2 && (
-        <div className="songSources">
-          <p>Find “{chartQuery}” on a chart site</p>
-          <div className="tools wrap">
-            <a
-              target="_blank"
-              rel="noreferrer"
-              href={`https://www.songsterr.com/?pattern=${terms}`}
-            >
-              Songsterr <ArrowUpRight size={15} />
-            </a>
-            <a
-              target="_blank"
-              rel="noreferrer"
-              href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${terms}`}
-            >
-              Ultimate Guitar <ArrowUpRight size={15} />
-            </a>
-            <a
-              target="_blank"
-              rel="noreferrer"
-              href={`https://www.google.com/search?q=${encodeURIComponent(chartQuery + " guitar chords tabs")}`}
-            >
-              More chart sites <ArrowUpRight size={15} />
-            </a>
+        )}
+        {submitted.length >= 2 && (
+          <div className="songSources">
+            <p>Find “{chartQuery}” on a chart site</p>
+            <div className="tools wrap">
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href={`https://www.songsterr.com/?pattern=${terms}`}
+              >
+                Songsterr <ArrowUpRight size={15} />
+              </a>
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href={`https://www.ultimate-guitar.com/search.php?search_type=title&value=${terms}`}
+              >
+                Ultimate Guitar <ArrowUpRight size={15} />
+              </a>
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href={`https://www.google.com/search?q=${encodeURIComponent(chartQuery + " guitar chords tabs")}`}
+              >
+                More chart sites <ArrowUpRight size={15} />
+              </a>
+            </div>
           </div>
+        )}
+        <p className="songLookupImport">
+          Paste chords or text tab, or import Guitar Pro or MusicXML to practice
+          in Studio. Audio is optional.
+        </p>
+        <div className="tools wrap">
+          <button
+            onClick={() =>
+              edit({
+                name: match?.trackName || submitted || query.trim(),
+                by: match?.artistName || "",
+                text: "",
+                speed: 80,
+                unit: 4,
+                meter: 4,
+              })
+            }
+          >
+            Paste or import a chart
+          </button>
+          <a
+            target="_blank"
+            rel="noreferrer"
+            href="https://guitarnotation.com/formats/musicxml"
+          >
+            Free public-domain scores (MusicXML) <ArrowUpRight size={15} />
+          </a>
         </div>
-      )}
-      <p className="songLookupImport">
-        Paste chords or text tab, or import Guitar Pro or MusicXML to practice
-        in Studio. Audio is optional.
-      </p>
-      <div className="tools wrap">
-        <button
-          onClick={() =>
-            edit({
-              name: match?.trackName || submitted,
-              by: match?.artistName || "",
-              text: "",
-              speed: 80,
-              unit: 4,
-              meter: 4,
-            })
-          }
-        >
-          Paste or import a chart
-        </button>
-        <a
-          target="_blank"
-          rel="noreferrer"
-          href="https://guitarnotation.com/formats/musicxml"
-        >
-          Free public-domain scores (MusicXML) <ArrowUpRight size={15} />
-        </a>
-      </div>
-    </section>
+      </section>
+    </>
   );
 }

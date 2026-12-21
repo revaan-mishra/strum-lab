@@ -107,6 +107,8 @@ function checkChains(label) {
     assert.equal(chain.length, 4, label);
     chain.forEach((joint, segment) => {
       finite(joint, `${label} ${boneNames[finger]} joint ${segment}`);
+      if (finger === 0)
+        assert.ok(joint.y < 0, `${label}: thumb joint above the fretboard`);
       if (!segment) return;
       const length = joint.distanceTo(chain[segment - 1]);
       near(
@@ -338,6 +340,40 @@ test("G → D, D → F and F → D move continuously with separated fingertips",
     ["F", "D"],
   ]) {
     await t.test(`${start} → ${end}`, () => trackChange(start, end));
+  }
+});
+
+test("changing direction mid-grip preserves the wrist and every finger joint", () => {
+  for (const [start, end, replacement] of [
+    ["D", "F", "G"],
+    ["F", "D", "C"],
+    ["Am", "C", "F"],
+  ]) {
+    for (const phase of [0.19, 0.46, 0.72]) {
+      settle(event(start));
+      player.prepare(neck, event(end));
+      player.move(phase);
+      const before = chains;
+      const wrist = player.left.bones[0].matrix.clone();
+      player.prepare(neck, event(replacement));
+      player.move(0);
+      assert.deepEqual(player.left.bones[0].matrix.elements, wrist.elements);
+      for (let digit = 0; digit < 5; digit++) {
+        for (let joint = 0; joint < 4; joint++) {
+          near(
+            before[digit][joint].distanceTo(chains[digit][joint]),
+            0.0001,
+            `${start} → ${end} → ${replacement}: ${boneNames[digit]} joint ${joint}`,
+          );
+        }
+      }
+      player.move(1);
+      checkContacts(
+        event(replacement),
+        GuitarMotion.guide(event(replacement)),
+        player.to,
+      );
+    }
   }
 });
 

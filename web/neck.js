@@ -147,18 +147,58 @@ class HandRig {
     ebony.castShadow = true;
     for (const z of [-1.85, 1.85])
       cylinder(0.06, 0.055, 0.012, 30.14, z, 0xffe8b4);
-    make(new T.BoxGeometry(0.14, 0.22, 2.67), 0xf5e7c3, 30, 0.03, 0);
+    const saddle = new T.Shape();
+    saddle.moveTo(-0.095, -1.29);
+    saddle.quadraticCurveTo(-0.095, -1.34, -0.045, -1.34);
+    saddle.lineTo(0.045, -1.34);
+    saddle.quadraticCurveTo(0.095, -1.34, 0.095, -1.29);
+    saddle.lineTo(0.095, 1.29);
+    saddle.quadraticCurveTo(0.095, 1.34, 0.045, 1.34);
+    saddle.lineTo(-0.045, 1.34);
+    saddle.quadraticCurveTo(-0.095, 1.34, -0.095, 1.29);
+    saddle.closePath();
+    const bone = make(plateShape(saddle, 0.121, 0.018), 0xf5e7c3, 30, -0.03, 0);
+    bone.rotation.y = 0.047;
     for (let i = 0; i < 6; i++) {
       const z = (2.5 - i) * 0.41;
-      make(new T.SphereGeometry(0.087, 16, 10), 0xeee2c9, 30.67, 0.12, z);
-      const s = make(
-        new T.CylinderGeometry(0.026 - i * 0.003, 0.026 - i * 0.003, 30.66, 10),
-        i < 3 ? 0xdba558 : 0xeee9dc,
-        15.33,
-        0.135,
+      const gauge = 0.026 - i * 0.003;
+      const pin = make(
+        new T.SphereGeometry(0.092, 16, 10),
+        0xeee2c9,
+        30.67,
+        0.016,
         z,
       );
-      s.rotation.z = Math.PI / 2;
+      pin.scale.y = 0.67;
+      make(new T.SphereGeometry(0.032, 12, 8), 0x31231b, 30.67, 0.07, z);
+      const string = [
+        v3(0, 0.135, z),
+        v3(30 - 0.047 * z, 0.135, z),
+        v3(30.6, 0.055, z),
+      ];
+      const s = make(
+        new T.TubeGeometry(
+          new T.LineCurve3(string[0], string[1]),
+          1,
+          gauge,
+          10,
+        ),
+        i < 3 ? 0xdba558 : 0xeee9dc,
+        0,
+        0,
+        0,
+      );
+      const tail = new T.Mesh(
+        new T.TubeGeometry(
+          new T.LineCurve3(string[1], string[2]),
+          1,
+          gauge,
+          10,
+        ),
+        s.material,
+      );
+      tail.castShadow = true;
+      scene.add(tail);
       s.material.metalness = 0.39;
       s.castShadow = true;
       s.name = "wire" + i;
@@ -347,8 +387,6 @@ class LiveNeck {
       scene.add(m);
       return m;
     };
-    const box = (x, y, z, w, h, d, m) =>
-      mesh(new T.BoxGeometry(w, h, d), m, x, y, z);
     const metal = mat(0xece7df, 0.38, 0.32),
       ivory = mat(0xffedd4),
       walnut = mat(0x553229);
@@ -378,23 +416,103 @@ class LiveNeck {
     wood.bumpScale = 0.008;
     this.x = (f) => 30 * (1 - 2 ** (-f / 12));
     this.z = (i) => (2.5 - i) * 0.41;
-    const len = this.x(20) + 0.32;
+    const extrudeAcrossNeck = (shape, length, bevel = 0) => {
+      const geometry = new T.ExtrudeGeometry(shape, {
+        depth: length,
+        bevelEnabled: bevel > 0,
+        bevelSegments: 3,
+        bevelSize: bevel,
+        bevelThickness: bevel,
+        curveSegments: 18,
+      });
+      geometry.rotateY(Math.PI / 2);
+      return geometry;
+    };
+    const neckEnd = this.x(20);
     const profile = new T.Shape();
-    profile.moveTo(-1.325, -0.18);
-    profile.bezierCurveTo(-1.32, -0.94, 1.32, -0.94, 1.325, -0.18);
+    profile.moveTo(-1.315, -0.18);
+    profile.bezierCurveTo(-1.29, -0.88, 1.29, -0.88, 1.315, -0.18);
     profile.closePath();
-    const back = new T.ExtrudeGeometry(profile, {
-      depth: len - 0.32,
-      bevelEnabled: false,
-      curveSegments: 32,
-    });
-    back.rotateY(Math.PI / 2);
-    mesh(back, walnut, 0, 0, 0);
-    box(len / 2 - 0.3, -0.115, 0, len, 0.23, 2.69, wood);
-    for (const s of [-1, 1])
-      box(len / 2 - 0.3, -0.128, 1.348 * s, len, 0.065, 0.024, ivory);
+    mesh(extrudeAcrossNeck(profile, neckEnd + 0.025), walnut, 0, 0, 0);
+    const maple = mat(0xc79867, 0, 0.52);
+    maple.map = wood.map;
+    for (const z of [-1, 1]) {
+      mesh(
+        new T.BoxGeometry(neckEnd + 0.04, 0.047, 0.02),
+        ivory,
+        neckEnd / 2 - 0.005,
+        -0.139,
+        z * 1.331,
+      );
+      mesh(
+        new T.BoxGeometry(neckEnd + 0.035, 0.015, 0.014),
+        maple,
+        neckEnd / 2 - 0.005,
+        -0.172,
+        z * 1.332,
+      );
+    }
+    const board = new T.Shape();
+    board.moveTo(-1.324, -0.18);
+    board.lineTo(-1.324, -0.016);
+    board.quadraticCurveTo(0, 0.016, 1.324, -0.016);
+    board.lineTo(1.324, -0.18);
+    board.closePath();
+    const fingerboard = (start, end) => {
+      const geometry = extrudeAcrossNeck(board, end - start, 0.015);
+      const { position, uv } = geometry.attributes;
+      for (let i = 0; i < uv.count; i++)
+        uv.setXY(
+          i,
+          (position.getX(i) + start) / this.x(24),
+          0.5 + position.getZ(i) / 2.69,
+        );
+      return mesh(geometry, wood, start, -0.015, 0);
+    };
+    fingerboard(-0.22, neckEnd + 0.15);
+    const nut = new T.Shape();
+    nut.moveTo(-1.323, -0.172);
+    nut.lineTo(-1.323, 0.128);
+    for (let i = 0; i < 6; i++) {
+      const z = -this.z(i);
+      const halfSlot = 0.038 - i * 0.003;
+      const seat = 0.105 + i * 0.003;
+      nut.lineTo(z - halfSlot, 0.148);
+      nut.lineTo(z - halfSlot, seat + 0.016);
+      nut.quadraticCurveTo(z, seat - 0.014, z + halfSlot, seat + 0.016);
+      nut.lineTo(z + halfSlot, 0.148);
+    }
+    nut.lineTo(1.323, 0.128);
+    nut.lineTo(1.323, -0.172);
+    nut.closePath();
+    mesh(extrudeAcrossNeck(nut, 0.162, 0.011), ivory, -0.162, 0, 0);
 
-    box(-0.065, 0.039, 0, 0.16, 0.19, 2.71, ivory);
+    const fretProfile = [
+      [0, -1.335],
+      [0.012, -1.335],
+      [0.025, -1.315],
+      [0.031, -1.27],
+      [0.033, -1.19],
+      [0.033, 1.19],
+      [0.031, 1.27],
+      [0.025, 1.315],
+      [0.012, 1.335],
+      [0, 1.335],
+    ].map(([radius, z]) => new T.Vector2(radius, z));
+    const fretGeometry = new T.LatheGeometry(fretProfile, 14);
+    fretGeometry.rotateX(Math.PI / 2);
+    const { position } = fretGeometry.attributes;
+    for (let i = 0; i < position.count; i++)
+      position.setY(
+        i,
+        position.getY(i) - 0.016 * (position.getZ(i) / 1.335) ** 2,
+      );
+    fretGeometry.computeVertexNormals();
+    const crownFret = (fret) =>
+      mesh(fretGeometry, metal, this.x(fret), 0.015, 0);
+    const pearl = mat(0xe8d7b1, 0.22, 0.24);
+    const sideDot = new T.SphereGeometry(0.028, 12, 8);
+    const faceDot = new T.CylinderGeometry(0.078, 0.078, 0.008, 24);
     const tag = (text, x, y, z, cls = "") => {
       const el = document.createElement("span");
       el.className = "tag3 " + cls;
@@ -407,23 +525,14 @@ class LiveNeck {
     for (let f = 1; f <= 20; f++) {
       let x = this.x(f),
         mid = (x + this.x(f - 1)) / 2;
-      const fret = mesh(
-        new T.CylinderGeometry(0.029, 0.029, 2.66, 12),
-        metal,
-        x,
-        0.019,
-        0,
-      );
-      fret.rotation.x = Math.PI / 2;
-      if ([3, 5, 7, 9, 12, 15, 17, 19, 21, 24].includes(f))
-        for (const z of f % 12 ? [0] : [-0.79, 0.79])
-          mesh(
-            new T.CylinderGeometry(0.088, 0.088, 0.012, 24),
-            mat(0xe8d7b1),
-            mid,
-            0.004,
-            z,
-          );
+      crownFret(f);
+      if ([3, 5, 7, 9, 12, 15, 17, 19].includes(f)) {
+        for (const z of f === 12 ? [-0.79, 0.79] : [0])
+          mesh(faceDot, pearl, mid, 0.005 - 0.011 * z * z, z);
+        for (const side of [-1, 1])
+          for (const x of f === 12 ? [mid - 0.11, mid + 0.11] : [mid])
+            mesh(sideDot, pearl, x, -0.135, side * 1.326);
+      }
       let number = tag(f, mid, 0, 1.62);
       number.fret = f;
     }
@@ -460,26 +569,20 @@ class LiveNeck {
     }
     this.extension = new T.Group();
     scene.add(this.extension);
-    const high = box(
-      (this.x(20) + this.x(24)) / 2,
-      -0.115,
-      0,
-      this.x(24) - this.x(20) + 0.18,
-      0.23,
-      2.69,
-      wood,
-    );
-    this.extension.add(high);
+    this.extension.add(fingerboard(neckEnd + 0.18, this.x(24) + 0.09));
     for (let f = 21; f <= 24; f++) {
-      const fret = mesh(
-        new T.CylinderGeometry(0.029, 0.029, 2.66, 12),
-        metal,
-        this.x(f),
-        0.019,
-        0,
-      );
-      fret.rotation.x = Math.PI / 2;
-      this.extension.add(fret);
+      this.extension.add(crownFret(f));
+      if (f === 21 || f === 24)
+        for (const z of f === 24 ? [-0.79, 0.79] : [0])
+          this.extension.add(
+            mesh(
+              faceDot,
+              pearl,
+              (this.x(f) + this.x(f - 1)) / 2,
+              0.005 - 0.011 * z * z,
+              z,
+            ),
+          );
       tag(f, (this.x(f) + this.x(f - 1)) / 2, 0, 1.62).fret = f;
     }
     this.rig = new HandRig(scene);
