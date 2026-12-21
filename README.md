@@ -1,10 +1,21 @@
 ![Strum Lab Studio — illustrated cover of a guitarist picking an acoustic guitar against a rising sun](docs/social.png)
 
-<p align="center"><a href="docs/PRACTICE.md">Player’s guide</a> &nbsp; · &nbsp; <a href="docs/SETUP.md">Run locally</a> &nbsp; · &nbsp; <a href="CHANGELOG.md">Release notes</a> &nbsp; · &nbsp; <a href="TASK_STATE.md">Project status</a></p>
+<p align="center">
+  <a href="https://revaan-mishra.github.io/strum-lab/"><img alt="Open Strum Lab" src="https://img.shields.io/badge/%E2%96%B6%20Open%20Strum%20Lab-f7ca92?style=for-the-badge&labelColor=1b201e&color=f7ca92" /></a>
+  <a href="docs/PRACTICE.md"><img alt="Player's guide" src="https://img.shields.io/badge/Player's%20guide-2c423a?style=for-the-badge&labelColor=1b201e" /></a>
+  <a href="docs/SETUP.md"><img alt="Run locally" src="https://img.shields.io/badge/Run%20locally-2c423a?style=for-the-badge&labelColor=1b201e" /></a>
+</p>
+<p align="center">
+  <a href="CHANGELOG.md"><img alt="Release notes" src="https://img.shields.io/badge/Release%20notes-555?style=flat-square&labelColor=1b201e" /></a>
+  <a href="TASK_STATE.md"><img alt="Project status" src="https://img.shields.io/badge/Project%20status-555?style=flat-square&labelColor=1b201e" /></a>
+  <a href="THIRD_PARTY.md"><img alt="Credits" src="https://img.shields.io/badge/Credits-555?style=flat-square&labelColor=1b201e" /></a>
+  <img alt="Runs in the browser" src="https://img.shields.io/badge/runs%20in-the%20browser-8fd3ff?style=flat-square&labelColor=1b201e" />
+  <img alt="Three.js 3D" src="https://img.shields.io/badge/3D-Three.js-b6e7cf?style=flat-square&labelColor=1b201e" />
+</p>
 
 **Strum Lab Studio is a guitar practice studio built around the songs you want to play.** A 3D fretboard shows where the notes live. Moving tablature keeps time with the sound. Animated fretting and picking hands show how a change is played, and a recording of tonight’s performance can become the starting point for tomorrow’s practice.
 
-It runs offline in a desktop browser, without an account. An optional local server adds a searchable lesson library, backing tracks from your collection and online chart lookup.
+**[Open it in your browser →](https://revaan-mishra.github.io/strum-lab/)** It runs entirely in the page, without an account, and keeps your practice history in that browser. An optional local server adds a searchable lesson library, backing tracks from your collection and online chart lookup.
 
 ## First session
 
