@@ -277,18 +277,24 @@ async function main() {
       await nextDiagram.locator('circle[fill="#b6e7cf"]').count(),
       2,
     );
-    assert.deepEqual(await nextGrip.getByRole("listitem").allTextContents(), [
-      "Keep index on B, fret 1",
-      "Keep middle on D, fret 2",
-      "Place ring on A, fret 3",
-    ]);
+    assert.deepEqual(
+      await nextGrip.getByRole("listitem").locator(".srOnly").allTextContents(),
+      [
+        "Keep index on B, fret 1",
+        "Keep middle on D, fret 2",
+        "Place ring on A, fret 3",
+      ],
+    );
     await mobile.locator("#tab2").click();
     await mobile.getByText("Next · D", { exact: true }).waitFor();
-    assert.deepEqual(await nextGrip.getByRole("listitem").allTextContents(), [
-      "Place index on G, fret 2",
-      "Place middle on High E, fret 2",
-      "Place ring on B, fret 3",
-    ]);
+    assert.deepEqual(
+      await nextGrip.getByRole("listitem").locator(".srOnly").allTextContents(),
+      [
+        "Place index on G, fret 2",
+        "Place middle on High E, fret 2",
+        "Place ring on B, fret 3",
+      ],
+    );
     await mobile.locator("#tab3").click();
     await mobile.getByText("Next · A", { exact: true }).waitFor();
     assert.match(await nextGrip.innerText(), /D, fret 2/);

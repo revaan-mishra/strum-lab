@@ -2279,8 +2279,8 @@ select {
 }
 .changePreview svg {
   display: block;
-  width: clamp(82px, 13vw, 120px);
-  height: clamp(66px, 10vw, 96px);
+  width: clamp(120px, 18vw, 190px);
+  height: auto;
   fill: #eadfcf;
   text-anchor: middle;
   font: 600 17px system-ui;
@@ -2322,4 +2322,145 @@ select {
 
 .recordingMatch + .recordingMatch {
   margin-block-start: 8px;
+}
+
+/* Visual change cues: finger dots, stay/move marks and strum glyphs replace sentences. */
+.changeCues {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.changeFingers .fingerDot,
+.changeLegend span:before {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font: 700 14px/1 system-ui;
+  font-style: normal;
+  color: #191815;
+  background: #ffcf90;
+}
+.fingerDot[data-finger="1"] {
+  background: #8fd3ff;
+}
+.fingerDot[data-finger="2"] {
+  background: #ffd27a;
+}
+.fingerDot[data-finger="3"] {
+  background: #ff9fbd;
+}
+.fingerDot[data-finger="4"] {
+  background: #b9f0a0;
+}
+.changeFingers {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.changeFingers li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 999px;
+}
+.changeFingers li[data-keep] {
+  border-color: #b6e7cf88;
+  background: #b6e7cf1c;
+}
+.changeMark {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffd398;
+}
+.changeFingers li[data-keep] .changeMark {
+  color: #b6e7cf;
+}
+.changeLegend {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--soft);
+}
+.changeLegend span:before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.changeLegend [data-kind="keep"]:before {
+  background: #b6e7cf;
+}
+.changeLegend [data-kind="move"]:before {
+  background: #ffcf90;
+}
+.studioStrip .action.cue {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #ffffff12;
+  color: #ffcf9e;
+}
+.action.cue[data-cue="down"] {
+  background: #ffc68e2e;
+  color: #ffc68e;
+}
+.action.cue[data-cue="up"] {
+  background: #8fd3ff26;
+  color: #8fd3ff;
+}
+.action.cue[data-cue="pick"] b {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffcf90;
+  color: #191815;
+  font-size: 12px;
+}
+.action.cue[data-cue="hold"],
+.action.cue[data-cue="rest"],
+.action.cue[data-cue="ring"] {
+  color: #aeb7ad;
+}
+.changeName {
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -1px;
+  color: #b6e7cf;
+  min-width: 34px;
+}
+@media (max-width: 650px) {
+  .changeLegend,
+  .changeName {
+    display: none;
+  }
+  .changeCues {
+    gap: 6px;
+  }
+  .changeFingers {
+    gap: 4px;
+  }
+  .changeFingers li {
+    padding: 3px 5px 3px 3px;
+    gap: 2px;
+  }
+  .changeFingers .fingerDot {
+    width: 22px;
+    height: 22px;
+    font-size: 12px;
+  }
+  .changePreview svg {
+    width: 118px;
+  }
 }

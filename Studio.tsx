@@ -18,6 +18,11 @@ import {
   RotateCcw,
   Volume2,
   Timer,
+  ArrowDown,
+  ArrowUp,
+  VolumeX,
+  Waves,
+  Minus,
 } from "lucide-react";
 
 import { soundStroke } from "./preview";
@@ -851,14 +856,10 @@ export function Studio({
       </div>
       <div className="stage">
         <div className="studioStrip">
-          <span className="count">
-            Count <b>{beat + 1}</b> / {count}
+          <span className="count srOnly">
+            Count {beat + 1} / {count}
           </span>
-          {!hide && (
-            <span className="action">
-              {actionAt(score.byEvent[idx], tick, ev)}
-            </span>
-          )}
+          {!hide && <ActionCue text={actionAt(score.byEvent[idx], tick, ev)} />}
           <div className="rail">
             <i style={{ width: (100 * tick) / total + "%" }} />
           </div>
@@ -1434,8 +1435,11 @@ function ChordChange({
   );
   return (
     <div className="changePreview">
-      <div>
-        <p className="changeHeading">
+      <div className="changeCues">
+        <span className="changeName" aria-hidden>
+          {destination.name}
+        </span>
+        <p className="srOnly">
           <strong>Next · {destination.name}</strong>
           {current.notes.length
             ? `Hold ${current.name} through its last attack, then change.`
@@ -1444,29 +1448,103 @@ function ChordChange({
         <ul className="changeFingers" aria-label="Next chord fingering">
           {movements.map(({ finger, hold, name, label }) => (
             <li key={finger} data-keep={hold || undefined}>
-              <b>
-                {hold ? "Keep" : "Place"} {name.toLowerCase()}
-              </b>{" "}
-              on {label}
+              <i className="fingerDot" data-finger={finger} aria-hidden>
+                {finger}
+              </i>
+              <span className="changeMark" aria-hidden>
+                {hold ? "●" : "→"}
+              </span>
+              <span className="srOnly">
+                <b>
+                  {hold ? "Keep" : "Place"} {name.toLowerCase()}
+                </b>{" "}
+                on {label}
+              </span>
             </li>
           ))}
           {unassigned.map(({ key, label }) => (
-            <li key={key}>{label}</li>
+            <li key={key}>
+              <span className="srOnly">{label}</span>
+              <i className="fingerDot" aria-hidden>
+                ·
+              </i>
+            </li>
           ))}
-          {!to.length && <li>Lift your fretting fingers.</li>}
+          {!to.length && (
+            <li>
+              <span className="srOnly">Lift your fretting fingers.</span>
+              <span className="changeMark" aria-hidden>
+                ↑
+              </span>
+            </li>
+          )}
         </ul>
+        <p className="changeLegend" aria-hidden>
+          <span data-kind="keep">stay</span>
+          <span data-kind="move">move</span>
+        </p>
       </div>
-      <ChordChart event={destination} left={left} heldFingers={heldFingers} />
+      <ChordChart
+        event={destination}
+        from={current}
+        left={left}
+        heldFingers={heldFingers}
+      />
     </div>
+  );
+}
+
+const FINGER_COLOR: Record<number, string> = {
+  1: "#8fd3ff",
+  2: "#ffd27a",
+  3: "#ff9fbd",
+  4: "#b9f0a0",
+};
+
+function ActionCue({ text }: { text: string }) {
+  const kind = text.startsWith("↓")
+    ? "down"
+    : text.startsWith("↑")
+      ? "up"
+      : text.startsWith("Pick")
+        ? "pick"
+        : text === "Mute"
+          ? "mute"
+          : text === "Let ring"
+            ? "ring"
+            : text === "Rest"
+              ? "rest"
+              : "hold";
+  const letters =
+    kind === "pick"
+      ? text
+          .slice(5)
+          .split(" + ")
+          .map((n) => (n === "low E" ? "E" : n === "high E" ? "e" : n))
+      : [];
+  return (
+    <span className="action cue" data-cue={kind} role="img" aria-label={text}>
+      {kind === "down" && <ArrowDown size={22} strokeWidth={3} />}
+      {kind === "up" && <ArrowUp size={22} strokeWidth={3} />}
+      {kind === "mute" && <VolumeX size={20} />}
+      {kind === "ring" && <Waves size={20} />}
+      {kind === "rest" && <Minus size={20} />}
+      {kind === "hold" && <Pause size={18} />}
+      {letters.map((l, i) => (
+        <b key={i}>{l}</b>
+      ))}
+    </span>
   );
 }
 
 function ChordChart({
   event,
+  from,
   left,
   heldFingers,
 }: {
   event: Event;
+  from?: Event;
   left: boolean;
   heldFingers?: Set<number>;
 }) {
@@ -1477,6 +1555,19 @@ function ChordChart({
   );
   const rows = Math.max(4, ...notes.map((n: number) => n - base + 1));
   const guide = GuitarMotion.guide(event);
+  // Where each finger is now, so moves can be drawn as arrows.
+  const origin = new Map<number, { x: number; y: number }>();
+  if (from) {
+    const now = GuitarMotion.guide(from);
+    from.notes.forEach((n: any) => {
+      const finger = Number(now[n.s]?.finger) || 0;
+      if (n.f > 0 && finger)
+        origin.set(finger, {
+          x: 45 + (left ? 5 - n.s : n.s) * 40,
+          y: 65 + 36 * Math.min(rows - 1, Math.max(0, n.f - base)),
+        });
+    });
+  }
   return (
     <svg
       viewBox={`0 0 290 ${88 + rows * 36}`}
@@ -1497,6 +1588,44 @@ function ChordChart({
           )}
         </g>
       ))}
+      {guide.map((g: any, i: number) => {
+        const f = Number(g.finger) || 0,
+          n = event.notes.find((n: any) => n.s === i),
+          a = origin.get(f);
+        if (!from || !f || !n || n.f <= 0 || !a || heldFingers?.has(f))
+          return null;
+        const x = 45 + (left ? 5 - i : i) * 40,
+          y = 65 + 36 * (n.f - base),
+          dx = x - a.x,
+          dy = y - a.y,
+          len = Math.hypot(dx, dy);
+        if (len < 4) return null;
+        const ux = dx / len,
+          uy = dy / len;
+        return (
+          <g key={"move" + i} stroke={FINGER_COLOR[f]} fill="none">
+            <circle
+              cx={a.x}
+              cy={a.y}
+              r="11"
+              strokeDasharray="3 3"
+              strokeWidth="2"
+              opacity=".7"
+            />
+            <path
+              d={`M${a.x + ux * 12} ${a.y + uy * 12}L${x - ux * 20} ${y - uy * 20}`}
+              strokeWidth="3.5"
+              strokeLinecap="round"
+            />
+            <path
+              d={`M${x - ux * 16} ${y - uy * 16}l${-ux * 9 - uy * 6} ${-uy * 9 + ux * 6}l${uy * 12} ${-ux * 12}z`}
+              fill={FINGER_COLOR[f]}
+              strokeWidth="1"
+              strokeLinejoin="round"
+            />
+          </g>
+        );
+      })}
       {guide.map((g: any, i: number) => {
         const x = 45 + (left ? 5 - i : i) * 40,
           n = event.notes.find((n: any) => n.s === i),
@@ -1521,7 +1650,11 @@ function ChordChart({
                   cy={y}
                   r="14"
                   fill={
-                    heldFingers?.has(Number(g.finger)) ? "#b6e7cf" : "#ffcf90"
+                    heldFingers?.has(Number(g.finger))
+                      ? "#b6e7cf"
+                      : heldFingers
+                        ? FINGER_COLOR[Number(g.finger)] || "#ffcf90"
+                        : "#ffcf90"
                   }
                 />
                 <text x={x} y={y + 5} fill="#191815">

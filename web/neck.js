@@ -7,10 +7,12 @@ class HandRig {
     this.root = new T.Group();
     scene.add(this.root);
 
-    this.cam = new T.OrthographicCamera(-3.4, 3.4, 3.4, -3.4, 0.1, 70);
-    this.cam.position.set(19.6, 13.7, 6.1);
+    // The picking hand is framed from slightly above and beside the player: the
+    // forearm, wrist, hand, pick and sound hole all stay in view.
+    this.cam = new T.OrthographicCamera(-3.7, 3.7, 3.7, -3.7, 0.1, 70);
+    this.cam.position.set(23.0, 10.5, 9.5);
     this.cam.up.set(0, 0, -1);
-    this.cam.lookAt(23.2, 0.94, 0);
+    this.cam.lookAt(25.1, 0.7, 1.4);
     this.right = new T.Group();
     scene.add(this.right);
     this.player = new GuitarMotion.Player(this.root, this.right);
