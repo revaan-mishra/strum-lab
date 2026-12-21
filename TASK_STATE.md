@@ -39,3 +39,9 @@ Build with `npm ci` and `npm run build`. The optional Python server supports loc
 - The all-144-position single-note diagnostic improved from 61/144 to 144/144 assigned skin surfaces within nominal string radius. The 41-frame transition samples reduced shared-tip drift from 0.572 to 0.003 scene units for G ↔ Em and from 0.542 to 0.005 for C ↔ F. The C ↔ F B1 handoff still has a maximum gap of approximately 0.295 scene units. Finger-axis proximity in G ↔ Em worsened, and the share of extremely compressed or stretched mesh edges rose slightly (0.699% to 0.741%, within the 1.25% regression guard). These checks do not establish absence of all skin-on-skin collisions.
 - Final Node and TypeScript checks passed 126 tests. The three local-server tests and privacy scan passed.
 - The largest sampled 1/40-phase joint step increased from 0.175 to 0.221 scene units. On the test host, median CPU grip preparation rose from 7.0 to 10.3 ms and moving one frame from 0.236 to 0.415 ms. These are software-only microbenchmarks. The existing 60 FPS goal is not yet verified on the Mac. The full Chromium layout and seven workflow scenarios passed on the final solver source after a clean build.
+
+## Render and cue pass — 21 December 2026
+
+- Added a procedural studio environment, filmic tone mapping, a higher-resolution shadow map and glossier skin shading. The picking-hand inset now frames the forearm, wrist, hand, pick and sound hole.
+- Chord changes now show coloured finger dots, stay and move marks, and a diagram with arrows from each finger's current position. Strum direction and picked strings are icons. The original sentences remain for screen readers.
+- Checked visually on G in desktop and 375 px views, and through the Node tests (126) and the Chromium suites. Frame rate, other chords' camera framing and the Home, Songs, Library and Progress screens are unchecked or unchanged.
