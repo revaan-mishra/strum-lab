@@ -96,6 +96,84 @@ const GuitarMotion = (() => {
         return [ids, ids.map((i) => a[i] / sum)];
       });
     })();
+  const inverseBind = bind.map((matrix) => matrix.clone().invert());
+
+  // Use the scan's distal triangles as the contact patch. Each vertex uses the
+  // same inverse bind transform and weights as the rendered skin.
+  function padSurfaces(geometry) {
+    const points = geometry.getAttribute("position");
+    const digitOf = weights.map(([bones, influence]) => {
+      const bone = bones[0];
+      return bone % 3 === 0 && influence[0] >= 0.5 ? bone / 3 - 1 : -1;
+    });
+    const vertices = new Map();
+    const patches = Array.from({ length: 5 }, () => []);
+    const padVertex = (index) => {
+      if (!vertices.has(index)) {
+        const point = V().fromBufferAttribute(points, index);
+        const [bones, influence] = weights[index];
+        vertices.set(index, {
+          point: V(),
+          influences: bones
+            .map((bone, slot) => ({
+              bone,
+              weight: influence[slot],
+              local: point.clone().applyMatrix4(inverseBind[bone]),
+            }))
+            .filter(({ weight }) => weight > 0),
+        });
+      }
+      return vertices.get(index);
+    };
+    for (let i = 0; i < Workshop.f.length; i += 3) {
+      const indices = Workshop.f.slice(i, i + 3);
+      const [a, b, c] = indices.map((index) => digitOf[index]);
+      const digit = a === b || a === c ? a : b === c ? b : -1;
+      if (digit > 0) patches[digit].push(indices.map(padVertex));
+    }
+    return patches.map((triangles) => ({
+      triangles,
+      vertices: [...new Set(triangles.flat())],
+    }));
+  }
+
+  function padOffset(patch, digit, chain, palm, across, contact) {
+    const matrices = { 0: palm };
+    chain.slice(1).forEach((joint, i) => {
+      matrices[1 + digit * 3 + i] = basis(chain[i], joint, across);
+    });
+    const temp = V();
+    for (const vertex of patch.vertices) {
+      vertex.point.set(0, 0, 0);
+      for (const { bone, weight, local } of vertex.influences) {
+        const matrix = matrices[bone];
+        if (matrix)
+          vertex.point.addScaledVector(
+            temp.copy(local).applyMatrix4(matrix),
+            weight,
+          );
+      }
+    }
+    let bottom = Infinity;
+    const { z, x0, x1, radius } = contact;
+    // Slice the pad through the string plane and find the lower surface inside
+    // this fret. The centerline sits at Y=0.135 in LiveNeck.
+    for (const triangle of patch.triangles) {
+      for (let i = 0; i < 3; i++) {
+        const a = triangle[i].point,
+          b = triangle[(i + 1) % 3].point;
+        if (a.z < z === b.z < z) continue;
+        const cross = (z - a.z) / (b.z - a.z);
+        const x = a.x + cross * (b.x - a.x);
+        if (x >= x0 && x <= x1)
+          bottom = Math.min(bottom, a.y + cross * (b.y - a.y));
+      }
+    }
+    if (!Number.isFinite(bottom)) return 0;
+    const height = 0.135 + radius * 0.7;
+    return clamp(height - bottom, -0.054, 0.054);
+  }
+
   let complexion, relief, rough;
   const capture = globalThis.guitarCapture || {};
   function sample(track, t, column) {
@@ -333,6 +411,7 @@ const GuitarMotion = (() => {
     return {
       mesh,
       bones,
+      pads: picking ? null : padSurfaces(g),
       apply(palm, chains) {
         bones[0].matrix.copy(palm);
         chains.slice(1).forEach((c, i) => {
@@ -404,17 +483,11 @@ const GuitarMotion = (() => {
       id = digits?.[n.s],
       same = e.notes.filter((a) => a.f === n.f);
     const shared = id && same.filter((a) => digits[a.s] === id).length > 1;
-    const rank = same
-      .slice()
-      .sort((a, b) => a.s - b.s)
-      .indexOf(n);
-    let shift = 0.235;
-    if (shared) shift = 0.33;
-    else if (same.length > 1)
-      shift = 0.24 + 0.34 * (1 - rank / (same.length - 1));
-    // The middle finger on D2 is an anchor through Am, C, and their variants.
-    if (n.f === 2 && n.s === 2 && id === 2) shift = 0.37;
-    if (e.name === "Am" && n.s === 3) shift = 0.14;
+    // Each finger lands at a consistent depth in the fret when the note is held.
+    // The stagger leaves room for adjacent pads pressed in the same fret.
+    const shift = shared
+      ? 0.33
+      : ([0.235, 0.51, 0.37, 0.49, 0.24][id] ?? 0.235);
     return neck.x(n.f) - gap * shift;
   }
   function fingersFor(e) {
@@ -493,22 +566,62 @@ const GuitarMotion = (() => {
       }),
     );
   }
+  const palmSamples = Workshop.v
+    .filter((_, index) => {
+      const [bones, influence] = weights[index];
+      const palm = bones.indexOf(0);
+      return palm >= 0 && influence[palm] >= 0.6;
+    })
+    .map(([x, y, z]) => V(x, y, z));
+
+  function palmClearanceSamples(frame) {
+    return palmSamples
+      .map((point) => point.clone().applyMatrix4(frame))
+      .filter(({ y }) => y > -1.34 && y < -0.62);
+  }
+
+  function palmDepth(samples, x, z, neckEnd) {
+    let depth = 0;
+    for (const sample of samples) {
+      const worldX = x + sample.x,
+        y = 0.61 + sample.y,
+        side = Math.abs(z + sample.z);
+      if (worldX <= 0.04 || worldX >= neckEnd || side >= 1.315) continue;
+      // The rear edge of LiveNeck is close to parabolic in this section.
+      const rear = -0.18 - 0.525 * (1 - (side / 1.315) ** 2);
+      const top = -0.015 - 0.016 * (side / 1.324) ** 2;
+      depth = Math.max(depth, Math.min(y - rear, top - y, 1.315 - side));
+    }
+    return depth;
+  }
+
   function plan(neck, e) {
     const f = fingersFor(e),
       one = e.notes.length === 1,
-      targets = [null, null, null, null];
+      targets = [null, null, null, null],
+      contacts = [null, null, null, null],
+      padContacts = [null, null, null, null],
+      heldNotes = [[], [], [], []];
     if (!f) return null;
     let barre = null;
     for (const n of [...e.notes].sort((a, b) => a.s - b.s)) {
       if (!n.f) continue;
       const i = f[n.s] - 1;
       if (i < 0 || i > 3) return null;
+      heldNotes[i].push(`${n.s}:${n.f}`);
       if (targets[i]) {
         const low = e.notes.find((p) => p.f === n.f && f[p.s] === i + 1).s;
         barre = { finger: i + 1, low, high: n.s, fret: n.f };
         continue;
       }
       targets[i] = V(fretX(neck, e, n), 0.267, neck.z(n.s));
+      contacts[i] = `${n.s}:${n.f}`;
+      padContacts[i] = {
+        x0: neck.x(n.f - 1),
+        x1: neck.x(n.f),
+        z: neck.z(n.s),
+        radius: 0.026 - 0.003 * n.s,
+      };
     }
     if (!targets.some(Boolean)) return null;
     if (barre) targets[barre.finger - 1].y = 0.211;
@@ -517,6 +630,7 @@ const GuitarMotion = (() => {
       targets.filter(Boolean).length;
     const preferred =
       { G: -0.13, D: -0.16, Em: -0.065, C: -0.12, Am: -0.09 }[e.name] || 0;
+    const neckEnd = neck.x(20) - 0.04;
     let best,
       loss = Infinity;
     // Fit the palm to the player's reach once per grip, outside the per-frame solve.
@@ -525,11 +639,15 @@ const GuitarMotion = (() => {
         .makeRotationY(tilt)
         .multiply(M().makeRotationX(-0.92))
         .multiply(M().makeTranslation(0, 0, -4.08));
-      const bases = rest.slice(1).map((c) => c[0].clone().applyMatrix4(q));
+      const bases = rest.slice(1).map((c) => c[0].clone().applyMatrix4(q)),
+        clearance = palmClearanceSamples(q);
       for (let j = -17; j <= 17; j++)
         for (let k = 0; k < 24; k++) {
           const x = center + j * 0.092,
             z = -2.5 + k * 0.061;
+
+          // An extended index shifts the palm edge toward the treble side.
+          if (barre && z > -1.86) continue;
           let lossAt =
             0.008 * j * j +
             0.009 * (k - 12) ** 2 +
@@ -549,6 +667,10 @@ const GuitarMotion = (() => {
               4 * (ratio - 0.79) ** 2;
             if (bar) lossAt += 30 * dx ** 2 + 2300 * (ratio - 0.995) ** 2;
           });
+          if (lossAt < loss)
+            lossAt +=
+              2100 *
+              Math.max(0, palmDepth(clearance, x, z, neckEnd) - 0.003) ** 2;
           if (lossAt < loss) {
             loss = lossAt;
             best = { x, z, tilt };
@@ -572,6 +694,9 @@ const GuitarMotion = (() => {
       barre,
       tips,
       targets,
+      contacts,
+      heldNotes,
+      padContacts,
       clip: capture[e.name === "Em" ? "E" : e.name],
     };
   }
@@ -631,6 +756,9 @@ const GuitarMotion = (() => {
           barre: null,
           articulation: null,
           targets: [null, null, null, null],
+          contacts: [null, null, null, null],
+          heldNotes: [[], [], [], []],
+          padContacts: [null, null, null, null],
           tips: this.now.tips.map((tip, i) => {
             const u = tip.clone();
             u.y = Math.max(u.y, 0.68 + 0.05 * i);
@@ -670,6 +798,8 @@ const GuitarMotion = (() => {
         const start = a.tips[i],
           dist = start.distanceTo(end);
         if (dist < 0.001) return end.clone();
+        if (a.heldNotes?.[i].some((note) => b.heldNotes[i].includes(note)))
+          return start.clone().lerp(end, blend);
         const delay = 0.09 * (1 - Math.min(1, dist / 2)) + 0.014 * i;
         const phase = clamp((t - delay) / (0.985 - delay)),
           fly = recording
@@ -729,10 +859,10 @@ const GuitarMotion = (() => {
             start.couplings[i] * (1 - resume) + couplings[i] * resume;
         }
       }
-      const articulate = (root, i) => {
+      const articulate = (root, i, target = tips[i - 1]) => {
         // Roll the barre finger onto its side and bend toward the nut.
-        const pole = V(rolls[i] - 0.82 * barre[i], 1 - 1.245 * barre[i], -0.16);
-        return solve(root, tips[i - 1], i, rolls[i], pole, couplings[i]);
+        const pole = V(rolls[i] - 1.02 * barre[i], 1 - 1.36 * barre[i], -0.16);
+        return solve(root, target, i, rolls[i], pole, couplings[i]);
       };
       const chains = rest.map((c, i) => {
         const root = c[0].clone().applyMatrix4(palm);
@@ -770,6 +900,39 @@ const GuitarMotion = (() => {
           for (const h of [i, i + 1]) chains[h] = articulate(chains[h][0], h);
         }
       }
+      const across = V(1, 0, 0).transformDirection(palm);
+      const contactState = b.padContacts.map((end, i) => {
+        const previous = a.contactState?.[i];
+        const start = previous?.contact ?? a.padContacts[i];
+        const stays = a.contacts?.[i] && a.contacts[i] === b.contacts[i];
+        const startBarre = start?.barre ?? a.barre?.finger === i + 1;
+        const endBarre = b.barre?.finger === i + 1;
+        const startWeight =
+          previous?.weight ?? Number(Boolean(start) && !startBarre);
+        const endWeight = Number(Boolean(end) && !endBarre);
+        if (stays && !startBarre && !endBarre)
+          return { contact: end, weight: startWeight * (1 - blend) + blend };
+        return t < 0.5
+          ? { contact: start, weight: startWeight * (1 - smooth(t / 0.26)) }
+          : { contact: end, weight: endWeight * smooth((t - 0.72) / 0.28) };
+      });
+      contactState.forEach(({ contact, weight }, i) => {
+        if (!contact || !weight) return;
+        const digit = i + 1;
+        const chain = chains[digit];
+        const offset = padOffset(
+          this.left.pads[digit],
+          digit,
+          chain,
+          palm,
+          across,
+          contact,
+        );
+        if (!offset) return;
+        const target = tips[i].clone();
+        target.y += offset * weight;
+        chains[digit] = articulate(chain[0], digit, target);
+      });
       this.left.apply(palm, chains);
       this.now = {
         name: b.name,
@@ -780,6 +943,20 @@ const GuitarMotion = (() => {
         barre: blend > 0.5 ? b.barre : a.barre,
         articulation: t < 1 ? { barre, rolls, couplings } : null,
         targets: b.targets,
+        heldNotes:
+          t === 1
+            ? b.heldNotes
+            : a.heldNotes?.map((notes, i) =>
+                notes.filter((note) => b.heldNotes[i].includes(note)),
+              ),
+        padContacts: b.padContacts,
+        contactState: t < 1 ? contactState : null,
+        contacts:
+          t === 1
+            ? b.contacts
+            : a.contacts?.map((contact, i) =>
+                contact === b.contacts?.[i] ? contact : null,
+              ),
       };
       this.done = t >= 1;
     }
