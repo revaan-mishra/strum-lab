@@ -288,6 +288,7 @@ function trackChange(start, end) {
   assert.ok(player.to, `${end}: missing destination pose`);
   for (let frame = 0; frame <= samples; frame++) {
     player.move(frame / samples);
+    checkChains(`${start} → ${end} frame ${frame}`);
     const snapshot = chains.map((chain) => chain.map((joint) => joint.clone()));
     const last = path.at(-1);
     snapshot.forEach((chain, finger) => {
@@ -340,6 +341,26 @@ test("G → D, D → F and F → D move continuously with separated fingertips",
     ["F", "D"],
   ]) {
     await t.test(`${start} → ${end}`, () => trackChange(start, end));
+  }
+});
+
+test("G ↔ Em and C ↔ F keep the shared fingertip planted", async (t) => {
+  for (const [start, end, finger] of [
+    ["G", "Em", 1],
+    ["Em", "G", 1],
+    ["C", "F", 3],
+    ["F", "C", 3],
+  ]) {
+    await t.test(`${start} → ${end}`, () => {
+      const path = trackChange(start, end);
+      for (const [frame, pose] of path.entries()) {
+        near(
+          pose[finger][3].distanceTo(path[0][finger][3]),
+          0.065,
+          `${start} → ${end} ${fingers[finger]} anchor drift at frame ${frame}`,
+        );
+      }
+    });
   }
 });
 
