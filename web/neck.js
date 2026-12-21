@@ -378,7 +378,40 @@ class LiveNeck {
       antialias: true,
     });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.toneMapping = T.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.92;
     const scene = this.scene;
+    // A small procedural photo studio feeds image-based lighting, so wood, brass,
+    // skin and lacquer pick up soft reflections instead of flat directional light.
+    {
+      const studio = new T.Scene(),
+        wall = (c, w, h, x, y, z, rx = 0, ry = 0, power = 1) => {
+          const m = new T.Mesh(
+            new T.PlaneGeometry(w, h),
+            new T.MeshBasicMaterial({
+              color: new T.Color(c).multiplyScalar(power * 0.55),
+              side: T.DoubleSide,
+              toneMapped: false,
+            }),
+          );
+          m.position.set(x, y, z);
+          m.rotation.set(rx, ry, 0);
+          studio.add(m);
+        };
+      const room = new T.Mesh(
+        new T.BoxGeometry(40, 24, 40),
+        new T.MeshBasicMaterial({ color: 0x2a2623, side: T.BackSide }),
+      );
+      studio.add(room);
+      wall(0xfff1de, 16, 9, 0, 11.6, 0, Math.PI / 2, 0, 4.2); // overhead softbox
+      wall(0xffe2c2, 8, 12, 19, 3, -4, 0, -Math.PI / 2, 3.2); // warm key
+      wall(0xdfe8ff, 10, 8, -17, 4, 12, 0, Math.PI / 2.6, 1.7); // cool fill
+      wall(0xffffff, 22, 2.2, 0, 8, -19, 0, 0, 1.4); // rim strip
+      const pmrem = new T.PMREMGenerator(this.renderer);
+      scene.environment = pmrem.fromScene(studio, 0.04).texture;
+      pmrem.dispose();
+      room.geometry.dispose();
+    }
     const mat = (color, metalness = 0.1, roughness = 0.45) =>
       new T.MeshStandardMaterial({ color, metalness, roughness });
     const mesh = (geo, material, x, y, z) => {
@@ -558,7 +591,7 @@ class LiveNeck {
         to: 0,
       });
     }
-    scene.add(new T.HemisphereLight(0xfff3e5, 0x727888, 0.91));
+    scene.add(new T.HemisphereLight(0xfff3e5, 0x727888, 0.5));
     for (const [x, y, z, tint, power] of [
       [2, 6, 7, 0xf5f6ff, 0.58],
       [9, 3, -8, 0xffe8cf, 0.72],
