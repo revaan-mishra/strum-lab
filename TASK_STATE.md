@@ -1,6 +1,6 @@
 # Strum Lab Studio status
 
-Studio is a separate repository with the original Strum Lab as its fetch-only upstream. The baseline is upstream commit `27df97c`. The existing online build is owner-only. [Studio source](https://github.com/revaan-mishra/strum-lab-studio) · [Online Studio](https://strum-lab-studio.codenamehunterr.chatgpt.site)
+Studio is a separate repository with the original Strum Lab as its fetch-only upstream. The baseline is upstream commit `27df97c`. [Studio source](https://github.com/revaan-mishra/strum-lab-studio)
 
 ## Review against the enhancement plan
 
