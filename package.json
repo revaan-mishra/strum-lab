@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "build": "esbuild app.tsx --bundle --minify --legal-comments=linked --outfile=web/app.js",
+    "site": "node scripts/site.cjs",
     "test": "tsc --noEmit && node checks.cjs && node --test tests/rig.cjs tests/performance.cjs tests/surface.cjs tests/score-link.cjs tests/backup-storage.cjs",
     "test:ui": "node ui-review.cjs && node tests/workflow.cjs",
     "start": "python3 server.py --open",

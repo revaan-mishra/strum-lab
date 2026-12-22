@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Strum Lab: a guitar practice app you can play right here</title>
+    <meta name="description" content="Strum the poster, fix a chord change one finger at a time, and pick the opening of House of the Rising Sun. Strum Lab is a guitar practice app that runs in your browser." />
+    <meta name="theme-color" content="#1c1b17" />
+    <link rel="canonical" href="https://revaan-mishra.github.io/strum-lab/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Strum Lab: this poster is in tune" />
+    <meta property="og:description" content="A guitar practice app that runs in your browser. Start by strumming the poster." />
+    <meta property="og:url" content="https://revaan-mishra.github.io/strum-lab/" />
+    <meta property="og:image" content="https://revaan-mishra.github.io/strum-lab/social.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 30C12 26 3 13 4 7 5 2 27 2 28 7c1 6-8 19-12 23z' fill='%23e23d1c'/%3E%3C/svg%3E" />
+    <link rel="preload" as="image" href="poster.webp" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Jost:wght@400;500;600&display=swap" />
+    <link rel="stylesheet" href="showcase.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar">
+      <button id="sound" type="button" aria-pressed="false">Turn sound on</button>
+      <a class="open" href="play/">Open Strum Lab</a>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="art">
+          <svg class="lettering" viewBox="0 80 606 570" role="img" aria-label="Strum Lab"><clipPath id="letters"><path d="M0 70H601V255L588 290 560 322V660H0Z" /></clipPath><image href="poster.webp" width="2022" height="778" clip-path="url(#letters)" /></svg>
+          <svg class="guitar" id="guitar" viewBox="0 0 2022 778" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Poster of an acoustic guitarist. The six guitar strings can be strummed.">
+            <defs>
+              <clipPath id="behind"><path clip-rule="evenodd" d="M0 0H2022V778H0ZM803 400L1000 400 1035 425 1050 440 1062 455 1078 468 1082 478 1080 487 1092 490 1101 499 1088 518 1073 531 1066 536 1058 543 1045 547 1050 553 1049 566 1040 577 1020 590 1008 593 1002 598 997 612 990 620 970 625 962 636 955 643 940 648 905 652 890 643 866 622 848 607 832 598 825 586 815 565 803 540ZM1722 375L1723 360 1730 344 1742 335 1755 333 1764 338 1764 325 1766 312 1776 303 1788 300 1798 306 1803 310 1803 302 1810 289 1825 283 1840 287 1852 298 1856 275 1855 262 1862 250 1873 248 1884 251 1898 250 1910 254 1920 268 1935 287 1942 305 1945 325 1945 520 1735 520 1725 395Z" /></clipPath>
+            </defs>
+            <image href="poster.webp" width="2022" height="778" />
+            <g id="strings" clip-path="url(#behind)"></g>
+            <path id="strumzone" d="M1040 420L2022 110V330L1250 660 1040 770Z" fill="transparent" />
+          </svg>
+        </div>
+        <div class="pitch">
+          <div class="say">
+            <h1 id="hero-title">This poster is in&nbsp;tune.</h1>
+            <p>Strum Lab is a guitar practice app that runs in your browser.</p>
+            <p id="hint" aria-live="polite">Click a chord, then run your cursor across the strings.</p>
+          </div>
+          <div class="picks" id="picks" role="group" aria-label="Choose a chord and strum it"></div>
+        </div>
+      </section>
+
+      <section class="change" aria-labelledby="change-title">
+        <div class="wide head">
+          <h2 id="change-title">One change, one finger at a time.</h2>
+          <p>Strum Lab shows which fingers stay down and which one has to travel. Drag the slider and watch the hand get there.</p>
+        </div>
+        <figure class="hand">
+          <img id="hand" src="hands/am-c-0.webp" width="1200" height="640" alt="3D hand on a guitar neck, moving from Am to C" />
+        </figure>
+        <div class="panel"><div class="wide desk">
+          <div class="which" role="group" aria-label="Pick a chord change" id="changes"></div>
+          <div class="travel">
+            <b id="from">Am</b>
+            <input id="scrub" type="range" min="0" max="23" value="0" aria-label="Move the hand between chords" />
+            <b id="to">C</b>
+          </div>
+          <ul id="fingers" class="fingers"></ul>
+        </div></div>
+      </section>
+
+      <section class="play" aria-labelledby="play-title">
+        <div class="wide">
+          <div class="head">
+            <h2 id="play-title">Take the opening of House&nbsp;of the Rising Sun.</h2>
+            <p>One button, 24 notes. The page knows which string comes next. You bring the timing.</p>
+          </div>
+          <div class="lane"><canvas id="lane" role="img" aria-label="Moving guitar tab. Pluck as each number reaches the line."></canvas></div>
+          <div class="controls">
+            <button id="pluck" class="pluck" type="button">Start</button>
+            <div class="speed" role="group" aria-label="Speed" id="speed"></div>
+            <button id="listen" class="plain" type="button">Hear it first</button>
+          </div>
+          <div class="result" id="result" aria-live="polite"><p>Press Start, wait for the count, then pluck with the same button or the space bar.</p></div>
+        </div>
+      </section>
+
+      <section class="studio" aria-labelledby="studio-title">
+        <div class="wide">
+          <div class="head">
+            <h2 id="studio-title">In the Studio, the whole song works like that.</h2>
+            <p>The hands, the next chord and the tab all follow one clock. Slow it down and every attack stays where it was written.</p>
+          </div>
+          <a class="shot" href="play/"><img src="studio.jpg" width="1440" height="852" loading="lazy" alt="Strum Lab Studio playing House of the Rising Sun: animated hands on the neck, a diagram showing one finger moving from Am to C, and scrolling tab" /></a>
+          <dl class="facts">
+            <div><dt>Loop one change</dt><dd>Repeat two bars until the bass note lands, then go back to the song.</dd></div>
+            <div><dt>Play along</dt><dd>Record a take over the guide guitar, then listen back.</dd></div>
+            <div><dt>See it your way</dt><dd>Both hands in 3D, or a flat diagram when that reads better.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="bill" aria-labelledby="bill-title">
+        <h2 id="bill-title">On the bill. Press a title to hear it.</h2>
+        <ol id="bill"></ol>
+      </section>
+
+      <section class="yours" aria-labelledby="yours-title">
+        <div class="wide">
+          <div class="head">
+            <h2 id="yours-title">Now yours. Type some chords.</h2>
+          </div>
+          <form id="chart">
+            <label for="chords">Chords, separated by spaces</label>
+            <div class="field">
+              <input id="chords" type="text" value="C Am Em G" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" />
+              <button type="submit" id="strumit">Strum it</button>
+            </div>
+            <p id="chartmsg" aria-live="polite"></p>
+          </form>
+          <div id="diagrams" class="diagrams"></div>
+          <p class="formats">In the app you can paste a full chord sheet, open a Guitar Pro or MusicXML file, or link straight to a score.</p>
+        </div>
+      </section>
+
+      <section class="last" aria-labelledby="last-title">
+        <div class="wide">
+          <h2 id="last-title">Pick up your guitar.</h2>
+          <p>It opens in your browser. There’s no account, and your songs and practice history stay on this device.</p>
+          <a class="open big" href="play/">Open Strum Lab</a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <nav class="wide" aria-label="More about Strum Lab">
+        <a href="https://github.com/revaan-mishra/strum-lab">Source on GitHub</a>
+        <a href="https://github.com/revaan-mishra/strum-lab/blob/main/docs/PRACTICE.md">Player’s guide</a>
+        <a href="https://github.com/revaan-mishra/strum-lab/blob/main/PRIVACY.md">Privacy</a>
+        <a href="play/CREDITS.txt">Credits</a>
+      </nav>
+      <p class="wide">The animated hands are a visual guide to fingering, and contact is still being refined. Guitar samples: FluidR3 GM by Frank Wen, CC BY 3.0. Hand scan by aduke, CC BY 4.0.</p>
+    </footer>
+    <script src="play/music.js"></script>
+    <script src="showcase.js"></script>
+  </body>
+</html>

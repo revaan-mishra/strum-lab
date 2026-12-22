@@ -30,3 +30,6 @@ dist/
 *.pdf
 Strum-Lab-Corpus*.json
 * - Strum Lab Import*/
+
+# Assembled public site
+_site/

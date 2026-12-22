@@ -1,7 +1,8 @@
 [![Strum Lab — an acoustic guitarist against a vermilion sun](docs/social.png)](https://revaan-mishra.github.io/strum-lab/)
 
 <p align="center">
-  <strong><a href="https://revaan-mishra.github.io/strum-lab/">Play Strum Lab</a></strong>
+  <strong><a href="https://revaan-mishra.github.io/strum-lab/">Strum the poster</a></strong>
+  &nbsp; · &nbsp; <a href="https://revaan-mishra.github.io/strum-lab/play/">Open the player</a>
   &nbsp; · &nbsp; <a href="docs/PRACTICE.md">Player’s guide</a>
   &nbsp; · &nbsp; <a href="docs/SETUP.md">Run locally</a>
   &nbsp; · &nbsp; <a href="CHANGELOG.md">What’s new</a>

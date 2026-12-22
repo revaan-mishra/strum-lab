@@ -4,7 +4,7 @@
 
 Songs, bookmarks and practice history stay in the browser profile for the app's address. Takes use IndexedDB. The public player, a local copy and any previous address have separate stores. [Move your data](docs/PRACTICE.md#take-your-practice-with-you) before switching.
 
-Recording and microphone analysis happen in the browser. The static app has no account sync or recording upload. Backups can contain chart text and practice results. Audio downloads contain the captured take.
+Recording and microphone analysis happen in the browser. The static app has no account sync or recording upload. The showcase page at the site root loads its two typefaces from Google Fonts, which sees your IP address; the player does not. Backups can contain chart text and practice results. Audio downloads contain the captured take.
 
 The optional local server indexes files under `GUITAR_FOLDER`, which defaults to `~/Downloads/Guitar`. The SQLite index may contain filenames, subtitles and PDF text. The default location is `~/Library/Application Support/Strum Lab`. Set `STRUM_DATA` to use a different index location. Stop the server before removing an index and keep it bound to localhost.
 
