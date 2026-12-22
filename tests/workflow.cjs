@@ -43,7 +43,6 @@ const collection = gzipSync(
 
 const librarySite = "https://player.github.io";
 const libraryKey = "test-key";
-let libraryPrivate = true;
 let libraryTag = '"one"';
 let libraryDownloads = 0;
 let libraryBody = collection;
@@ -102,8 +101,6 @@ async function setup(context, appOrigin = origin) {
       libraryRequests.push(url.pathname);
       if (request.headers().authorization !== "Bearer " + libraryKey)
         return route.fulfill({ status: 401, headers, json: {} });
-      if (url.pathname === "/repos/player/strum-lab-library")
-        return route.fulfill({ headers, json: { private: libraryPrivate } });
       if (
         url.pathname ===
         "/repos/player/strum-lab-library/contents/Strum-Lab-Library.json.gz"
@@ -515,10 +512,7 @@ async function main() {
     await connect(own, "wrong-key");
     await form.getByText(/^GitHub did not accept this key/).waitFor();
     await connect("player/missing", libraryKey);
-    await form.getByText(/^Repository not found/).waitFor();
-    libraryPrivate = false;
-    await connect(own, libraryKey);
-    await form.getByText(/^This repository is public/).waitFor();
+    await form.getByText(/^Library not found/).waitFor();
     assert.equal(libraryDownloads, 0);
     assert.equal(
       await online.evaluate(() => localStorage.getItem("sl-library-link")),
@@ -532,7 +526,6 @@ async function main() {
       true,
     );
     await online.setViewportSize({ width: 1280, height: 800 });
-    libraryPrivate = true;
     await connect("https://github.com/" + own, libraryKey);
     await online.getByText("Library ready: 3 parts.").waitFor();
     await shelfCount(2);

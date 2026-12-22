@@ -27,7 +27,7 @@ It reads `~/Downloads/Guitar Tabs Corpus` unless you name another folder, and ta
 
 The website is public and has no login, so the library never goes on it. Keep the library in a **private** GitHub repository that only you can read, and let the player fetch it.
 
-1. Upload the library with the [GitHub CLI](https://cli.github.com). The script stops if the repository is not private. It sends the library only, not the PDFs or the report.
+1. Upload the library with the [GitHub CLI](https://cli.github.com). `--create` makes a new repository private. The script sends the library only, not the PDFs or the report.
 
    ```sh
    python3 scripts/library-upload.py YOUR-NAME/strum-lab-library --create

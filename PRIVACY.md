@@ -18,7 +18,7 @@ Importing a direct score link requests the file from its host in your browser. T
 
 The batch converter reads the selected PDF folder locally. It writes extracted text, generated song backups and a review report to a separate local directory. Optional OCR runs on the device. None of these files are part of the public app, and the converter makes no network requests.
 
-You can choose to keep the converted library in your own private GitHub repository. `scripts/library-upload.py` sends it there and refuses a repository that is not private. The online player requests it from GitHub with the read-only access key you enter once. That key is stored unencrypted in the browser, like the library itself, so that later visits load without another step. It is sent only to GitHub and is left out of backups. **Remove library** deletes both.
+You can choose to keep the converted library in your own private GitHub repository. `scripts/library-upload.py` sends it there. The online player requests it from GitHub with the read-only access key you enter once. That key is stored unencrypted in the browser, like the library itself, so that later visits load without another step. It is sent only to GitHub and is left out of backups. **Remove library** deletes both.
 
 The local player can query the converted backup over its private same-origin loopback server and load one song at a time. Merging the backup copies the arrangements into the selected browser’s local storage. Treat the backup and review folder as private.
 

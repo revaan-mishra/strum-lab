@@ -127,19 +127,14 @@ export async function fetchCollection(
       );
     if (response.status === 404)
       throw Error(
-        path
-          ? "This repository has no " +
-              LIBRARY_FILE +
-              ", or the key cannot read Contents."
-          : "Repository not found, or this key has no access to it.",
+        "Library not found. Check the repository name, that it holds " +
+          LIBRARY_FILE +
+          ", and that the key can read it.",
       );
     if (!response.ok && response.status !== 304)
       throw Error("GitHub is unavailable. Try again later.");
     return response;
   };
-  const about = await (await get("", "application/vnd.github+json")).json();
-  if (about.private !== true)
-    throw Error("This repository is public. Make it private first.");
   const file = await get(
     "/contents/" + LIBRARY_FILE,
     "application/vnd.github.raw+json",
