@@ -1,3 +1,5 @@
+[Strum Lab](README.md) / Credits
+
 # Rights and attribution
 
 No project-wide open-source license has been selected. Original code remains under its owner's copyright. Third-party materials retain their own terms.

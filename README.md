@@ -1,107 +1,54 @@
-![Strum Lab Studio — illustrated cover of a guitarist picking an acoustic guitar against a rising sun](docs/social.png)
+[![Strum Lab — an acoustic guitarist against a vermilion sun](docs/social.png)](https://revaan-mishra.github.io/strum-lab/)
 
 <p align="center">
-  <a href="https://revaan-mishra.github.io/strum-lab/"><img alt="Open Strum Lab" src="https://img.shields.io/badge/%E2%96%B6%20Open%20Strum%20Lab-f7ca92?style=for-the-badge&labelColor=1b201e&color=f7ca92" /></a>
-  <a href="docs/PRACTICE.md"><img alt="Player's guide" src="https://img.shields.io/badge/Player's%20guide-2c423a?style=for-the-badge&labelColor=1b201e" /></a>
-  <a href="docs/SETUP.md"><img alt="Run locally" src="https://img.shields.io/badge/Run%20locally-2c423a?style=for-the-badge&labelColor=1b201e" /></a>
-</p>
-<p align="center">
-  <a href="CHANGELOG.md"><img alt="Release notes" src="https://img.shields.io/badge/Release%20notes-555?style=flat-square&labelColor=1b201e" /></a>
-  <a href="TASK_STATE.md"><img alt="Project status" src="https://img.shields.io/badge/Project%20status-555?style=flat-square&labelColor=1b201e" /></a>
-  <a href="THIRD_PARTY.md"><img alt="Credits" src="https://img.shields.io/badge/Credits-555?style=flat-square&labelColor=1b201e" /></a>
-  <img alt="Runs in the browser" src="https://img.shields.io/badge/runs%20in-the%20browser-8fd3ff?style=flat-square&labelColor=1b201e" />
-  <img alt="Three.js 3D" src="https://img.shields.io/badge/3D-Three.js-b6e7cf?style=flat-square&labelColor=1b201e" />
+  <strong><a href="https://revaan-mishra.github.io/strum-lab/">Play Strum Lab</a></strong>
+  &nbsp; · &nbsp; <a href="docs/PRACTICE.md">Player’s guide</a>
+  &nbsp; · &nbsp; <a href="docs/SETUP.md">Run locally</a>
+  &nbsp; · &nbsp; <a href="CHANGELOG.md">What’s new</a>
 </p>
 
-**Strum Lab Studio is a guitar practice studio built around the songs you want to play.** A 3D fretboard shows where the notes live. Moving tablature keeps time with the sound. Animated fretting and picking hands show how a change is played, and a recording of tonight’s performance can become the starting point for tomorrow’s practice.
+# Learn the songs you love.
 
-**[Open it in your browser →](https://revaan-mishra.github.io/strum-lab/)** It runs entirely in the page, without an account, and keeps your practice history in that browser. An optional local server adds a searchable lesson library, backing tracks from your collection and online chart lookup.
+Strum Lab is a guitar practice app that runs in your browser. Pick a song, slow down the bar that trips you up, then play it back in context. The moving tab, 3D hands and guide guitar follow the same score.
 
-## First session
+**No account or MP3 required.** Your songs and practice history stay in this browser.
 
-1. In **Home**, open the featured study or choose another arrangement in **Songs**. Try *Golden Hour* for chord changes or *House of the Rising Sun* for 6/8 picking.
-2. In **Studio**, choose **Learn** and press Play. Follow the tab, picking row and count. Adjust **Speed** or choose **Loop this change** for a short practice loop.
-3. Switch to **Play Along** when you can keep time. Use **Record** to save a take, then play it back from **Practice history** on Home.
+## One change, one finger
 
-The included arrangements are teaching studies. Written parts follow their score, and chord sketches use estimated timing. Slowing down preserves the attacks. **Simplify** changes the part until you choose **Restore original**.
+Open **House of the Rising Sun** from **Songs**. The opening two bars of the 6/8 study go from Am to C. Try counting **ONE** two three **FOUR** five six while you pick.
 
-## House of the Rising Sun
+```text
+      Am                  C
+      1  2  3  4  5  6    1  2  3  4  5  6
+ e |-----------0-------|-----------0-------|
+ B |--------1-----1----|--------1-----1----|
+ G |-----2-----------2-|-----0-----------0-|
+ D |-------------------|-------------------|
+ A |--0----------------|--3----------------|
+ E |-------------------|-------------------|
+```
 
-*Traditional  ·  Chord arrangement  ·  92 BPM  ·  Steel string*
+Keep your index on the B string at fret 1 and your middle finger on the D string at fret 2. After the sixth pick, move your ring finger from G, fret 2 to A, fret 3. The first note of C is right under that finger.
 
-There’s a small piece of choreography in the first two chords. From A minor to C major, the index and middle fingers can stay exactly where they are. Only the ring finger needs to move. A moment later, the jump from D to F asks for a completely different grip.
+Choose **Loop this change**. When the bass note lands on time, choose **Back to song** and play through D and F.
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/studio-still.png">
-  <img src="docs/studio.gif" width="100%" alt="Studio plays Am, C, D and F. The fretboard marks each sounding string while the highlighted tab moves through the opening four bars.">
-</picture>
+## Pick your next study
 
-*Four bars from the included study. [Still frame](docs/studio-still.png). The capture predates the latest hand and lighting revisions.*
+| If you’re working on… | Open | Listen for |
+| --- | --- | --- |
+| Open chords | **Golden Hour** | A steady pulse through G, D, Em and C |
+| Picking | **House of the Rising Sun** | The bass on one and the high E on four |
+| Single notes | **Ode to Joy** | Two distinct attacks on the opening E |
+| Upstrokes | **Syncopated pickups** | The last upstroke before the chord changes |
 
-Studio can loop just the D–F change, down to a fraction of the passage. A slower tempo leaves the guitar in tune. A hold-and-place checklist and a static diagram of the destination grip keep the next chord visible until it’s time to play from memory.
+## Bring your own song
 
-The playing view rotates from the player’s perspective to a front view or a full instrument. Left-handed orientation, optional animated hands, a flat string view and reduced motion let the same arrangement work at different levels of detail.
+Search **Home** by title or artist. Open a built-in or saved arrangement immediately. **Search online** finds recording information and links to chart providers. A recording match alone cannot supply the guitar part.
 
-## A melody moves differently
+Import a chart, Guitar Pro file or MusicXML score, or enter the chords yourself. Written parts follow the score. Chord sheets use estimated timing that you can edit. [See the import examples](docs/PRACTICE.md#bring-a-song).
 
-*Ode to Joy  ·  Ludwig van Beethoven  ·  84 BPM*
+## Under the hood
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/melody-still.png">
-  <img src="docs/melody.gif" width="100%" alt="The opening ten notes of Ode to Joy move along the high E string and cross to the B string.">
-</picture>
+React and TypeScript drive the player. Web Audio schedules the attacks, and Three.js draws both hands. A shared fingering plan connects the chord diagram with the animated change. [How we test the hands](docs/RIG_AUDIT.md) covers contact, collisions and the limits of the model.
 
-The first two notes are both E. The finger position stays the same, but the string sounds twice. The moving column gives each attack its own place in time. A few beats later the melody crosses to a different string. [Still frame](docs/melody-still.png)
-
-**One position, three pieces of information.** On the B string, the third fret sounds D. The tab carries the fret number, a fine line points to the pitch, and a separate marker suggests a finger. Pitch labels, contact points, finger numbers and a persistent Notes toggle keep the point of contact visible.
-
-## Find a song
-
-Search by title or artist from Home or Songs. Playable matches open built-in studies and saved arrangements in Studio. Recommendations suggest related arrangements based on shared chords, playing format and tempo.
-
-**Search online** uses iTunes for title and artist metadata. Choose a match to refine searches on external chord and tab sites, or open any playable arrangement with the same title and artist. These matches use metadata alone and do not verify alignment to a recording. The optional local server also supports integrated Chords & Tabs lookup when the provider is reachable.
-
-- **Written music** starts with chord names, ChordPro, six-line tabs, Guitar Pro or MusicXML. In **Paste or import a chart**, select **Save & play**, or use **Open score link** for a direct public HTTPS file. If the host blocks the request, download the score and use **Choose a file**. Audio is optional.
-- **A recording** can become a backing track or an editable musical sketch. On an empty chart, Strum Lab estimates a pulse and suggests chords or melody from up to 90 seconds of audio.
-- **A printed sheet** can become a private exercise. The optional Mac text reader extracts chord text from an image or selected PDF region. The player reviews the result before saving.
-
-[Supported formats and import limits](docs/PRACTICE.md#bring-your-own-music)
-
-## Two ways to practise
-
-| Mode | What it does |
-| --- | --- |
-| **Learn** | Follows the tab, picking row and count, with speed and loop controls for a single change. |
-| **Play Along** | Keeps the music moving, even through a missed note. |
-
-Steel and nylon sounds, a metronome, adjustable loops and strum patterns give each arrangement a different feel. A chord can last three beats while the picking hand plays several strokes across it.
-
-## A take worth coming back to
-
-Four clicks count the player in. The guide guitar drops out. After the pass, **Progress** puts a recording beside its timing and pitch estimates. **Practise this part** brings a difficult passage straight back into Studio.
-
-The most useful comparison is often two takes of the same song at the same tempo. Recordings from different songs are never compared. Microphone analysis runs locally. It can estimate what sounded and when. It cannot tell which finger played a note, and room noise or an audible backing track can affect the result.
-
-![Today with House of the Rising Sun selected and the opening four chords visible](docs/today.png)
-
-**Today** builds a 5, 15, 30 or 60-minute session around the current song. Recent misses and timing offsets help select a short loop. A warm-up leads into the change, the full arrangement, a rhythm pass and a fresh take.
-
-## A library that plays along
-
-Strum Lab grew out of a collection of **233 videos, 84 PDFs and 102 audio tracks**. A lesson on syncopation, its worksheet and a drum groove often belonged to the same practice session. They rarely lived in the same place.
-
-**Learn** indexes a folder in place with the optional local server. A subtitle match can lead straight to the relevant moment in a video. PDF bookmarks preserve a useful diagram, and resume positions keep long courses manageable.
-
-## Where the hands are going
-
-The hands are a skinned 3D scan driven by a procedural fretting solver. They are the next big area of work: fingertip contact against the strings, neck clearance, anatomical joint limits and better skin deformation around the knuckles and thumb. See [Project status](TASK_STATE.md) for the current state and known limits.
-
-## Private by default
-
-Charts and practice history live in browser storage. Audio takes can be downloaded separately. Personal lessons, recordings and private motion captures stay out of the repository. Online accounts and hosted sharing are not part of this build. The cover is an illustration, and the previews use frames captured from Studio during playback.
-
----
-
-**Strum Lab** · A guitar project by [Revaan Mishra](https://github.com/revaan-mishra)
-
-[Setup and development](docs/SETUP.md) · [Design decisions](docs/UX-REVIEW.md) · [Privacy](PRIVACY.md) · [Asset credits](THIRD_PARTY.md) · [Contributing](CONTRIBUTING.md)
+[Setup](docs/SETUP.md) · [Contributing](CONTRIBUTING.md) · [Project status](TASK_STATE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Credits](THIRD_PARTY.md)

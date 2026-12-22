@@ -281,13 +281,13 @@ test("F and B use the index across the right strings at the same fret", async (t
   }
 });
 
-function trackChange(start, end) {
+function trackChange(start, end, frames = samples) {
   settle(event(start));
   const path = [chains.map((chain) => chain.map((joint) => joint.clone()))];
   player.prepare(neck, event(end));
   assert.ok(player.to, `${end}: missing destination pose`);
-  for (let frame = 0; frame <= samples; frame++) {
-    player.move(frame / samples);
+  for (let frame = 0; frame <= frames; frame++) {
+    player.move(frame / frames);
     checkChains(`${start} → ${end} frame ${frame}`);
     const snapshot = chains.map((chain) => chain.map((joint) => joint.clone()));
     const last = path.at(-1);
@@ -341,6 +341,38 @@ test("G → D, D → F and F → D move continuously with separated fingertips",
     ["F", "D"],
   ]) {
     await t.test(`${start} → ${end}`, () => trackChange(start, end));
+  }
+});
+
+test("the five study grips change without sudden joint acceleration", async (t) => {
+  const chords = ["G", "D", "Em", "C", "F"];
+  const change = new THREE.Vector3();
+  for (const start of chords) {
+    for (const end of chords) {
+      if (start === end) continue;
+      await t.test(`${start} → ${end}`, () => {
+        const poses = trackChange(start, end, 40);
+        // The second difference compares consecutive 1/40-phase joint steps.
+        // A per-step bound alone can miss a fast change of direction.
+        for (let frame = 3; frame < poses.length; frame++) {
+          poses[frame].forEach((chain, digit) => {
+            chain.forEach((joint, segment) => {
+              const label = `${boneNames[digit]} joint ${segment}, phase sample ${frame - 1}`;
+              near(
+                joint.distanceTo(poses[frame - 1][digit][segment]),
+                0.185,
+                label,
+              );
+              change
+                .copy(joint)
+                .addScaledVector(poses[frame - 1][digit][segment], -2)
+                .add(poses[frame - 2][digit][segment]);
+              near(change.length(), 0.125, `${label} step change`);
+            });
+          });
+        }
+      });
+    }
   }
 });
 
@@ -511,4 +543,109 @@ test("posed fingertip mesh stays near the intended contacts", async (t) => {
       });
     });
   }
+});
+
+test("thumb and index support opposite surfaces of the physical pick", () => {
+  const { mesh } = player.pick;
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.bezierCurveTo(0.16, 0.04, 0.63, 0.84, 0.53, 1.14);
+  shape.bezierCurveTo(0.41, 1.46, -0.41, 1.46, -0.53, 1.14);
+  shape.bezierCurveTo(-0.63, 0.84, -0.16, 0.04, 0, 0);
+  const outline = shape.getPoints(24);
+  const inside = ({ x, y }) => {
+    let odd = false;
+    for (let i = 0; i < outline.length; i++) {
+      const a = outline[i],
+        b = outline[(i + 1) % outline.length];
+      if (
+        a.y > y !== b.y > y &&
+        x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x
+      )
+        odd = !odd;
+    }
+    return odd;
+  };
+  // Compare in pick-local coordinates, at neutral and both squeeze extremes.
+  const vertex = new THREE.Vector3();
+  for (const load of [-0.147, 0, 0.42]) {
+    player.squeeze(load);
+    right.updateMatrixWorld(true);
+    mesh.skeleton.update();
+    let thumbFace = Infinity,
+      indexFace = -Infinity;
+    for (let i = 0; i < position.count; i++) {
+      for (let slot = 0; slot < 4; slot++) {
+        const offset = i * 4 + slot,
+          bone = skinIndex.array[offset];
+        if (bone < 1 || bone > 6 || skinWeight.array[offset] < 0.55) continue;
+        mesh.getVertexPosition(i, vertex).multiply(mesh.scale);
+        if (!inside(vertex)) continue;
+        if (bone <= 3) thumbFace = Math.min(thumbFace, vertex.z);
+        else indexFace = Math.max(indexFace, vertex.z);
+      }
+    }
+    // Pick is extruded from z=-.026 to +.026, with a .014 bevel.
+    assert.ok(
+      thumbFace >= 0.03 && thumbFace <= 0.055,
+      `thumb pad misses or penetrates front of pick at load ${load}: ${thumbFace}`,
+    );
+    assert.ok(
+      indexFace >= -0.055 && indexFace <= -0.03,
+      `index pad misses or penetrates back of pick at load ${load}: ${indexFace}`,
+    );
+  }
+});
+
+test("recovery clears every unsounded intermediate string", () => {
+  for (const [dir, first, last] of [
+    ["d", 0, 5],
+    ["d", 2, 5],
+    ["d", 1, 3],
+    ["u", 5, 0],
+    ["u", 5, 2],
+    ["u", 4, 1],
+    ["p", 3, 3],
+    ["p", 1, 1],
+  ])
+    for (let next = 0; next < 6; next++) {
+      for (const stride of [0.085, 0.15, 0.42]) {
+        const spacing = dir === "u" ? 0.008 : 0.012;
+        const contact = Math.abs(first - last) * spacing;
+        const duration =
+          contact +
+          (first === last
+            ? Math.min(0.042, stride * 0.45)
+            : Math.min(spacing * 0.72, Math.max(0, stride - contact) * 0.35));
+        const stroke = {
+          ...neck,
+          dir,
+          strikeSpacing: spacing,
+          stride,
+          hitRange: [first, last],
+          returnZ: neck.z(next),
+          nextDir: "d",
+        };
+        player.strike(stroke, duration);
+        let prev = right.position.clone();
+        for (let age = duration + 0.002; age < stride; age += 0.002) {
+          player.strike(stroke, age);
+          const now = right.position.clone();
+          for (let s = 0; s < 6; s++) {
+            if (s === next || s === last) continue;
+            const z = neck.z(s);
+            if ((prev.z - z) * (now.z - z) >= 0) continue;
+            const h =
+              prev.y + ((now.y - prev.y) * (z - prev.z)) / (now.z - prev.z);
+            // The pick tip passes above the rendered top of the string.
+            assert.ok(
+              h >= 0.135 + 0.026 - s * 0.003 + 0.015,
+              `${dir} ${first}→${last}, next ${next}, stride ${stride}: pick cuts string ${s} on return`,
+            );
+          }
+          prev = now;
+        }
+      }
+    }
 });

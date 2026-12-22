@@ -1,6 +1,8 @@
-# Privacy and storage
+[Strum Lab](README.md) / Privacy
 
-Songs, bookmarks and practice history stay in the browser profile for the app's address. Takes use IndexedDB. The private online app and a local copy normally have separate stores. Back up charts and practice results in Settings and download recordings individually from Home before switching addresses or clearing browser data.
+# Your practice data
+
+Songs, bookmarks and practice history stay in the browser profile for the app's address. Takes use IndexedDB. The public player, a local copy and any previous address have separate stores. [Move your data](docs/PRACTICE.md#take-your-practice-with-you) before switching.
 
 Recording and microphone analysis happen in the browser. The static app has no account sync or recording upload. Backups can contain chart text and practice results. Audio downloads contain the captured take.
 

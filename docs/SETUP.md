@@ -1,17 +1,23 @@
-# Strum Lab Studio setup
+[Strum Lab](../README.md) / Setup
+
+# Run Strum Lab locally
+
+For a quick session, [open the browser player](https://revaan-mishra.github.io/strum-lab/). To keep an offline copy or work on the code, use the steps below.
 
 ## Build the app
 
-From the repository root, use Node 24 and npm.
+Use Node.js 24, npm and Git. If you already have the repository, start with `npm ci` in its root.
 
 ```sh
+git clone https://github.com/revaan-mishra/strum-lab.git
+cd strum-lab
 npm ci
 npm run build
 ```
 
 Open **web/index.html** in a current desktop browser for offline use. Keep the whole `web/` directory together, including the scripts, assets and license files. WebGL availability affects the 3D display, and browser permissions affect microphone access.
 
-For private online access, serve the same `web/` directory over HTTPS on an access-controlled static host. Browser storage belongs to that address. Export and import a backup when moving a chart collection between local and online copies.
+Browser storage is separate across addresses and profiles. [Move your songs and results](PRACTICE.md#take-your-practice-with-you) before changing where you play.
 
 ## Run the optional local server
 
@@ -24,7 +30,7 @@ python3 -m pip install -r requirements.txt
 python3 server.py --open
 ```
 
-The server listens at [127.0.0.1:47821](http://127.0.0.1:47821/). Stop it with Ctrl+C. Use a separate port to run another checkout at the same time. A new port uses a separate browser store.
+The server listens at [127.0.0.1:47821](http://127.0.0.1:47821/). Stop it with Ctrl+C. Set a different port or lesson folder with the following environment variables. A new port uses a separate browser store.
 
 ```sh
 STRUM_PORT=47829 GUITAR_FOLDER="$PWD/my-lessons" STRUM_DATA="$PWD/.local" python3 server.py --open

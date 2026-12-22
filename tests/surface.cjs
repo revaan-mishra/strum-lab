@@ -38,7 +38,7 @@ const vertices = Array.from(
   { length: position.count },
   () => new THREE.Vector3(),
 );
-const regions = vertices.map((_, index) => {
+const regionWeights = vertices.map((_, index) => {
   const weights = [0, 0, 0, 0, 0, 0];
   for (let slot = 0; slot < skinIndex.itemSize; slot++) {
     const offset = index * skinIndex.itemSize + slot;
@@ -46,8 +46,11 @@ const regions = vertices.map((_, index) => {
     weights[bone ? 1 + Math.floor((bone - 1) / 3) : 0] +=
       skinWeight.array[offset];
   }
-  return weights.indexOf(Math.max(...weights));
+  return weights;
 });
+const regions = regionWeights.map((weights) =>
+  weights.indexOf(Math.max(...weights)),
+);
 const triangles = [];
 const edges = new Map();
 const bind = vertices.map((_, i) =>
@@ -58,7 +61,16 @@ for (let i = 0; i < ids.length; i += 3) {
   const [first, second, third] = [regions[a], regions[b], regions[c]];
   const region =
     first === second || first === third ? first : second === third ? second : 0;
-  triangles.push({ a: vertices[a], b: vertices[b], c: vertices[c], region });
+  const singleDigit =
+    region > 0 &&
+    [a, b, c].every((index) => regionWeights[index][region] >= 0.65);
+  triangles.push({
+    a: vertices[a],
+    b: vertices[b],
+    c: vertices[c],
+    region,
+    singleDigit,
+  });
   for (const [start, end] of [
     [a, b],
     [b, c],
@@ -166,9 +178,10 @@ function checkTransition(start, end, expected) {
     for (const note of anchors) {
       const finger = guide[note.s].finger;
       const changesMode = (finger === fromBarre) !== (finger === toBarre);
-      // The B1 contact changes from a fingertip to the side of an index barre.
-      if (!changesMode || frame === 0 || frame === 20)
-        assertContact(note, finger, label);
+      // B1 changes from a fingertip to the side of an index barre. Allow
+      // extra clearance inside that handoff and keep the endpoint tolerance.
+      const tolerance = changesMode && frame > 0 && frame < 20 ? 0.09 : 0.06;
+      assertContact(note, finger, label, tolerance);
     }
     assertNeckClearance(label);
     assertDeformation(label);
@@ -262,6 +275,46 @@ function assertDeformation(label) {
   );
 }
 
+function intersectingDigits(first, second) {
+  const digitTriangles = (digit) =>
+    triangles
+      .filter(({ region, singleDigit }) => region === digit && singleDigit)
+      .map(({ a, b, c }) => ({
+        points: [a, b, c],
+        box: new THREE.Box3().setFromPoints([a, b, c]),
+      }));
+  const other = digitTriangles(second);
+  const edge = new THREE.Ray();
+  const hit = new THREE.Vector3();
+  const epsilon = 1e-6;
+  for (const a of digitTriangles(first)) {
+    for (const b of other) {
+      if (!a.box.intersectsBox(b.box)) continue;
+      if (
+        edgeCrossesFace(a.points, b.points) ||
+        edgeCrossesFace(b.points, a.points)
+      )
+        return true;
+    }
+  }
+  return false;
+
+  function edgeCrossesFace(edges, face) {
+    for (let i = 0; i < 3; i++) {
+      const start = edges[i];
+      edge.origin.copy(start);
+      edge.direction.subVectors(edges[(i + 1) % 3], start);
+      const length = edge.direction.length();
+      if (length <= 2 * epsilon) continue;
+      edge.direction.multiplyScalar(1 / length);
+      if (!edge.intersectTriangle(...face, false, hit)) continue;
+      const distance = hit.distanceTo(start);
+      if (distance > epsilon && distance < length - epsilon) return true;
+    }
+    return false;
+  }
+}
+
 const studyChords = ["G", "D", "Em", "C", "F"];
 const tokens = ["Am", ...studyChords, "B", "6:4", "6:24", "1:24"];
 for (const token of tokens) {
@@ -328,5 +381,18 @@ test("settled G, D, Em, C and F grips preserve neck clearance and mesh shape", (
     fret(token);
     assertNeckClearance(token);
     assertDeformation(token);
+  }
+});
+
+test("settled G and Em keep adjacent finger surfaces separated", () => {
+  for (const [token, first, second, label] of [
+    ["G", 3, 4, "middle/ring"],
+    ["Em", 2, 3, "index/middle"],
+  ]) {
+    fret(token);
+    assert.ok(
+      !intersectingDigits(first, second),
+      `${token} ${label} skin intersects`,
+    );
   }
 });

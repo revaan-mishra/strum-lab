@@ -264,7 +264,7 @@ async function main() {
       "Apocalypse matches a misspelled local query and a hosted recording",
     );
     const mobile = await setup(await browser.newContext());
-    await add(mobile, "Am C G D A");
+    await add(mobile, "Am C G D A C F G Em");
     await mobile.setViewportSize({ width: 320, height: 800 });
     await select2D(mobile);
     const nextGrip = mobile.getByRole("list", { name: "Next chord fingering" });
@@ -282,7 +282,7 @@ async function main() {
       [
         "Keep index on B, fret 1",
         "Keep middle on D, fret 2",
-        "Place ring on A, fret 3",
+        "Move ring to A, fret 3",
       ],
     );
     await mobile.locator("#tab2").click();
@@ -290,9 +290,9 @@ async function main() {
     assert.deepEqual(
       await nextGrip.getByRole("listitem").locator(".srOnly").allTextContents(),
       [
-        "Place index on G, fret 2",
-        "Place middle on High E, fret 2",
-        "Place ring on B, fret 3",
+        "Move index to G, fret 2",
+        "Move middle to High E, fret 2",
+        "Move ring to B, fret 3",
       ],
     );
     await mobile.locator("#tab3").click();
@@ -300,6 +300,39 @@ async function main() {
     assert.match(await nextGrip.innerText(), /D, fret 2/);
     assert.match(await nextGrip.innerText(), /G, fret 2/);
     assert.match(await nextGrip.innerText(), /B, fret 2/);
+    await mobile.locator("#tab5").click();
+    await mobile.getByText("Next · F", { exact: true }).waitFor();
+    assert.deepEqual(
+      await nextGrip.getByRole("listitem").locator(".srOnly").allTextContents(),
+      [
+        "Keep ring on A, fret 3",
+        "Roll index into barre across Low E–High E, fret 1",
+        "Move middle to G, fret 2",
+        "Place pinky on D, fret 3",
+      ],
+    );
+    assert.equal(
+      await mobile
+        .getByRole("img", {
+          name: /Next chord diagram for F\./,
+        })
+        .locator('circle[fill="#b6e7cf"]')
+        .count(),
+      1,
+    );
+    assert.equal(
+      await mobile
+        .getByRole("img", { name: /Next chord diagram for F\./ })
+        .locator('path[data-barre="1"]')
+        .count(),
+      1,
+    );
+    await mobile.locator("#tab7").click();
+    await mobile.getByText("Next · Em", { exact: true }).waitFor();
+    assert.deepEqual(
+      await nextGrip.getByRole("listitem").locator(".srOnly").allTextContents(),
+      ["Keep index on A, fret 2", "Lift ring", "Move middle to D, fret 2"],
+    );
     assert.equal(
       await nextGrip.evaluate((list) => list.scrollWidth <= list.clientWidth),
       true,

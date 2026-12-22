@@ -1,14 +1,20 @@
-# Interface review
+[Strum Lab](../README.md) / Interface checks
 
-| Area | Finding | Change |
-|---|---|---|
-| Today | Repeated chord names obscured the progression and session length appeared twice. | Collapse consecutive repeats in the preview and keep the duration selector next to Start session. |
-| Songs | Empty searches left a blank shelf and unrelated outbound links. | Add clear search recovery, conditional provider links and a loading state. |
-| Studio | Numbers covered fingertips, then removing them made pitch ambiguous. | Connect small contact marks to pitch and finger labels away from the hand. Open strings use a ring. Notes can be turned off. |
-| Learn | Empty results did not distinguish missing files from an active filter. | Show folder status or a reset action and label the active filter. |
-| Jam | Lead selectors were unnamed and challenges could lack a second track. | Name key and scale, disable unavailable transfers and offer practice without backing. |
-| Progress | The first and latest takes could be different songs. | Compare only the latest matching song and provide a first-session action. |
-| Community | Offline status implied that file sharing needed an account. | Separate local feedback from online publishing and group original exercises. |
-| Shared controls | Menus persisted and some icon buttons had no names. | Dismiss menus on Escape or outside click, label dialogs and improve keyboard focus and narrow layouts. |
+# Review a practice session
 
-The browser suite checks main screens at 320, 390, 820 and 1440 pixels, including overflow, control names, D chord pitches and cue collisions. It also opens the editor, settings, learning path, lead controls, full guitar and 2D view. The checks do not evaluate subjective readability, real microphone accuracy or hardware frame rate.
+Use the bundled studies and an empty browser profile. Repeat the main steps at desktop width and at 320 px.
+
+| Start here | Try this | Expected result |
+| --- | --- | --- |
+| Home | Search for a study by title | Playable results appear without a file upload. |
+| Songs | Search online, then return to a local result | The local arrangement remains playable if the provider is unavailable. |
+| Studio | Open House of the Rising Sun in Learn | Am to C shows two fingers staying and the ring finger moving. |
+| Studio | Loop the change, slow down and return | The tab, count and guide resume on the same score. |
+| Studio | Compare G to Em with C to F | A lifted finger and an index rolling into a barre have distinct cues. |
+| Studio | Switch to Play Along | The next-grip prompt recedes during the full run. |
+| Library | Open without a connected folder | The player still works with built-in songs. |
+| Settings | Export and merge a test backup twice | Songs retain their identities without duplicate imports. |
+
+For every view, check focus order, visible labels, control overlap and readable text. Keep guidance steady between attacks. The microphone cannot identify a player’s fingers.
+
+[Browser checks](SETUP.md#check-changes) · [Known limits](../TASK_STATE.md)

@@ -1398,40 +1398,70 @@ function ChordChange({
   destination: Event;
   left: boolean;
 }) {
-  function contacts(chord: Event) {
-    const guide = GuitarMotion.guide(chord);
-    return chord.notes
-      .filter((note) => note.f > 0)
-      .map((note) => ({
-        key: `${note.s}/${note.f}`,
-        label: `${guide[note.s].string}, fret ${note.f}`,
-        finger: Number(guide[note.s].finger) || 0,
-        name: guide[note.s].detail,
-      }));
-  }
-  const from = contacts(current);
-  const to = contacts(destination);
-  const movements = [1, 2, 3, 4].flatMap((finger) => {
-    const previous = from.filter((contact) => contact.finger === finger);
-    const upcoming = to.filter((contact) => contact.finger === finger);
-    if (!upcoming.length) return [];
-    const hold =
-      previous.length === upcoming.length &&
-      upcoming.every((contact) =>
-        previous.some((item) => item.key === contact.key),
-      );
-    return [
-      {
-        finger,
-        hold,
-        name: upcoming[0].name,
-        label: upcoming.map((contact) => contact.label).join(" · "),
-      },
-    ];
-  });
-  const unassigned = to.filter((contact) => !contact.finger);
+  type Contact = { s: number; f: number };
+  type Movement = {
+    finger: number;
+    kind: "keep" | "move" | "place" | "release" | "barre" | "unbarre" | "roll";
+    from: Contact[];
+    to: Contact[];
+    shared: Contact[];
+  };
+  const guide = GuitarMotion.guide(destination);
+  const unassigned = destination.notes.filter(
+    (note) => note.f > 0 && !guide[note.s].finger,
+  );
+  const movements: Movement[] = GuitarMotion.transitionPlan(
+    current,
+    destination,
+  );
+  const order = (kind: Movement["kind"]) =>
+    kind === "keep" ? 0 : kind === "release" ? 1 : 2;
+  const stringNames = ["Low E", "A", "D", "G", "B", "High E"];
+  const fingers = ["", "index", "middle", "ring", "pinky"];
+  const label = (contacts: Contact[]) =>
+    contacts.map(({ s, f }) => `${stringNames[s]}, fret ${f}`).join(" · ");
+  const barreLabel = (contacts: Contact[]) => {
+    const sorted = [...contacts].sort((a, b) => a.s - b.s);
+    const first = sorted[0],
+      last = sorted[sorted.length - 1];
+    return first && last && first.f === last.f
+      ? `${stringNames[first.s]}–${stringNames[last.s]}, fret ${first.f}`
+      : label(contacts);
+  };
+  const describe = ({ finger, kind, from, to, shared }: Movement) => {
+    const name = fingers[finger];
+    switch (kind) {
+      case "keep":
+        return [
+          `Keep ${name}`,
+          to.length > 1 ? `barre across ${barreLabel(to)}` : `on ${label(to)}`,
+        ];
+      case "release":
+        return [from.length > 1 ? `Release ${name} barre` : `Lift ${name}`, ""];
+      case "barre":
+        return [
+          shared.length ? `Roll ${name} into barre` : `Barre with ${name}`,
+          `across ${barreLabel(to)}`,
+        ];
+      case "unbarre":
+        return [
+          shared.length ? `Roll ${name} off barre` : `Release ${name} barre`,
+          `to ${label(to)}`,
+        ];
+      case "roll":
+        return [`Adjust ${name} barre`, `across ${barreLabel(to)}`];
+      case "move":
+        return [`Move ${name}`, `to ${label(to)}`];
+      case "place":
+        return [`Place ${name}`, `on ${label(to)}`];
+    }
+  };
   const heldFingers = new Set(
-    movements.filter((move) => move.hold).map((move) => move.finger),
+    movements.filter((move) => move.kind === "keep").map((move) => move.finger),
+  );
+  // Do not prescribe a release or movement when the destination has no known fingering.
+  const steps = (unassigned.length ? [] : [...movements]).sort(
+    (a, b) => order(a.kind) - order(b.kind) || a.finger - b.finger,
   );
   return (
     <div className="changePreview">
@@ -1446,43 +1476,36 @@ function ChordChange({
             : "Set your fingers during the rest."}
         </p>
         <ul className="changeFingers" aria-label="Next chord fingering">
-          {movements.map(({ finger, hold, name, label }) => (
-            <li key={finger} data-keep={hold || undefined}>
-              <i className="fingerDot" data-finger={finger} aria-hidden>
-                {finger}
-              </i>
-              <span className="changeMark" aria-hidden>
-                {hold ? "●" : "→"}
-              </span>
-              <span className="srOnly">
-                <b>
-                  {hold ? "Keep" : "Place"} {name.toLowerCase()}
-                </b>{" "}
-                on {label}
-              </span>
+          {steps.map((move) => {
+            const [action, location] = describe(move);
+            return (
+              <li
+                key={move.finger}
+                data-keep={move.kind === "keep" || undefined}
+                data-release={move.kind === "release" || undefined}
+              >
+                <i className="fingerDot" data-finger={move.finger} aria-hidden>
+                  {move.finger}
+                </i>
+                <span aria-hidden className="changeMark">
+                  {action.split(" ")[0]}
+                </span>
+                <span className="srOnly">
+                  {action}
+                  {location && ` ${location}`}
+                </span>
+              </li>
+            );
+          })}
+          {unassigned.map((note) => (
+            <li key={note.s}>
+              {stringNames[note.s]}, fret {note.f}
             </li>
           ))}
-          {unassigned.map(({ key, label }) => (
-            <li key={key}>
-              <span className="srOnly">{label}</span>
-              <i className="fingerDot" aria-hidden>
-                ·
-              </i>
-            </li>
-          ))}
-          {!to.length && (
-            <li>
-              <span className="srOnly">Lift your fretting fingers.</span>
-              <span className="changeMark" aria-hidden>
-                ↑
-              </span>
-            </li>
+          {!destination.notes.some((note) => note.f) && !steps.length && (
+            <li>Leave the strings open.</li>
           )}
         </ul>
-        <p className="changeLegend" aria-hidden>
-          <span data-kind="keep">stay</span>
-          <span data-kind="move">move</span>
-        </p>
       </div>
       <ChordChart
         event={destination}
@@ -1568,6 +1591,23 @@ function ChordChart({
         });
     });
   }
+  const xFor = (s: number) => 45 + (left ? 5 - s : s) * 40;
+  const barres = [1, 2, 3, 4].flatMap((finger) => {
+    const contacts = event.notes.filter(
+      (note) => note.f > 0 && Number(guide[note.s].finger) === finger,
+    );
+    if (contacts.length < 2 || !contacts.every((n) => n.f === contacts[0].f))
+      return [];
+    const xs = contacts.map((note) => xFor(note.s));
+    return [
+      {
+        finger,
+        fret: contacts[0].f,
+        from: Math.min(...xs),
+        to: Math.max(...xs),
+      },
+    ];
+  });
   return (
     <svg
       viewBox={`0 0 290 ${88 + rows * 36}`}
@@ -1588,11 +1628,37 @@ function ChordChart({
           )}
         </g>
       ))}
+      {barres.map(({ finger, fret, from, to }) => {
+        const y = 65 + 36 * (fret - base);
+        return (
+          <path
+            key={finger}
+            data-barre={finger}
+            d={`M${from} ${y}H${to}`}
+            stroke={heldFingers?.has(finger) ? "#b6e7cf" : FINGER_COLOR[finger]}
+            strokeWidth="14"
+            strokeLinecap="round"
+            opacity=".72"
+          >
+            <title>
+              Finger {finger} barre, fret {fret}
+            </title>
+          </path>
+        );
+      })}
       {guide.map((g: any, i: number) => {
         const f = Number(g.finger) || 0,
           n = event.notes.find((n: any) => n.s === i),
           a = origin.get(f);
-        if (!from || !f || !n || n.f <= 0 || !a || heldFingers?.has(f))
+        if (
+          !from ||
+          !f ||
+          !n ||
+          n.f <= 0 ||
+          !a ||
+          heldFingers?.has(f) ||
+          barres.some((bar) => bar.finger === f)
+        )
           return null;
         const x = 45 + (left ? 5 - i : i) * 40,
           y = 65 + 36 * (n.f - base),

@@ -1,5 +1,18 @@
-# Contributing
+[Strum Lab](README.md) / Contributing
 
-Keep the first practice session usable offline. Use a synthetic chart or public-domain melody to reproduce a problem. Describe the browser, viewport, playback mode and expected behaviour. Never attach a private lesson or personal recording.
+# Contributing to Strum Lab
 
-Edit app.tsx and the feature components for the interface, engine.ts for timeline logic, web/neck.js for the camera and labels, and web/guitar-motion.js for hand placement. Run the build, type checks, music tests, browser suite and privacy check before opening a pull request. Keep generated app.js out of commits.
+Work from the [main repository](https://github.com/revaan-mishra/strum-lab). Start with a specific practice problem and include a short example using a built-in study or a synthetic chart.
+
+| Area | Start with |
+| --- | --- |
+| Navigation and songs | [Home](app.tsx), [search](Search.tsx), [matching](discovery.ts) |
+| Timing and playback | [Score](engine.ts), [scheduler](performance.ts), [playback tests](tests/performance.cjs) |
+| Chord coaching | [Studio](Studio.tsx), [hand motion](web/guitar-motion.js), [3D view](web/neck.js) |
+| Optional local features | [Server](server.py), [local tests](tests/local.py) |
+
+Run the [build and checks](docs/SETUP.md#check-changes). For a visible change, follow the [practice session review](docs/UX-REVIEW.md). For hand changes, include [before and after measurements](docs/RIG_AUDIT.md).
+
+Keep the offline player usable. Exclude generated bundles, private charts, recordings, course files and local paths. Report security concerns [privately](SECURITY.md).
+
+[Publication checklist](docs/RELEASE.md) · [Credits](THIRD_PARTY.md)

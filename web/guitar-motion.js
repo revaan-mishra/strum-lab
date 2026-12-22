@@ -508,6 +508,39 @@ const GuitarMotion = (() => {
     );
     return known?.fingers || null;
   }
+  function assignedNotes(event) {
+    const fingers = event?.notes?.length ? fingersFor(event) : null;
+    const notes = Array.from({ length: 4 }, () => []);
+    if (!fingers) return notes;
+    for (const { s, f } of event.notes) {
+      const finger = fingers[s] - 1;
+      if (f > 0 && notes[finger]) notes[finger].push({ s, f });
+    }
+    notes.forEach((group) => group.sort((a, b) => a.s - b.s));
+    return notes;
+  }
+  function retainedNotes(from, to) {
+    return from.filter(({ s, f }) =>
+      to.some((note) => note.s === s && note.f === f),
+    );
+  }
+  function transitionPlan(current, next) {
+    const starts = assignedNotes(current);
+    return assignedNotes(next).flatMap((to, i) => {
+      const from = starts[i];
+      if (!from.length && !to.length) return [];
+      const shared = retainedNotes(from, to);
+      let kind = "move";
+      if (shared.length === from.length && shared.length === to.length)
+        kind = "keep";
+      else if (!to.length) kind = "release";
+      else if (to.length > 1) kind = from.length > 1 ? "roll" : "barre";
+      else if (from.length > 1) kind = "unbarre";
+      else if (!from.length) kind = "place";
+      return [{ finger: i + 1, kind, from, to, shared }];
+    });
+  }
+
   function guide(e) {
     const f = fingersFor(e);
     return ["Low E", "A", "D", "G", "B", "High E"].map((string, i) => {
@@ -597,18 +630,16 @@ const GuitarMotion = (() => {
 
   function plan(neck, e) {
     const f = fingersFor(e),
-      one = e.notes.length === 1,
       targets = [null, null, null, null],
       contacts = [null, null, null, null],
       padContacts = [null, null, null, null],
-      heldNotes = [[], [], [], []];
+      heldNotes = assignedNotes(e);
     if (!f) return null;
     let barre = null;
     for (const n of [...e.notes].sort((a, b) => a.s - b.s)) {
       if (!n.f) continue;
       const i = f[n.s] - 1;
       if (i < 0 || i > 3) return null;
-      heldNotes[i].push(`${n.s}:${n.f}`);
       if (targets[i]) {
         const low = e.notes.find((p) => p.f === n.f && f[p.s] === i + 1).s;
         barre = { finger: i + 1, low, high: n.s, fret: n.f };
@@ -711,8 +742,8 @@ const GuitarMotion = (() => {
         .setPosition(0.38, 2.94, -0.58)
         .multiply(M().makeTranslation(0, 0, -4.12));
       const grip = [
-        V(0.03, 1.03, 0.245),
-        V(0.03, 0.86, -0.245),
+        V(0.03, 1.03, 0.018),
+        V(0.03, 0.86, -0.259),
         V(0.07, 1.05, -0.99),
         V(-0.4, 1.24, -1.55),
         V(-1.04, 1.52, -1.91),
@@ -794,19 +825,37 @@ const GuitarMotion = (() => {
         x = lerp("x") + drift.x * 0.56,
         z = lerp("z") + drift.z * 0.56,
         tilt = lerp("tilt") + drift.y * 0.22;
+      const retained = b.heldNotes.map((notes, i) =>
+        retainedNotes(a.heldNotes[i], notes),
+      );
       const tips = b.tips.map((end, i) => {
         const start = a.tips[i],
           dist = start.distanceTo(end);
         if (dist < 0.001) return end.clone();
-        if (a.heldNotes?.[i].some((note) => b.heldNotes[i].includes(note)))
-          return start.clone().lerp(end, blend);
+        if (retained[i].length) {
+          // Turn the index onto its flank before extending past a retained string.
+          const toBarre = b.barre?.finger === i + 1,
+            fromBarre = a.barre?.finger === i + 1;
+          const reachPhase =
+            toBarre === fromBarre
+              ? blend
+              : toBarre
+                ? blend ** 1.55
+                : 1 - (1 - blend) ** 1.55;
+          const target = start.clone().lerp(end, reachPhase);
+          if (toBarre !== fromBarre) {
+            // Clear the fretboard as the contact travels up the side of the index.
+            target.y += 0.032 * Math.sin(Math.PI * blend);
+          }
+          return target;
+        }
         const delay = 0.09 * (1 - Math.min(1, dist / 2)) + 0.014 * i;
         const phase = clamp((t - delay) / (0.985 - delay)),
           fly = recording
             ? sample(recording.phase, phase)
             : clip
               ? 0.8 * sample(clip.phase, phase, i) + 0.2 * smooth(phase)
-              : smooth((phase - 0.12) / 0.74),
+              : phase * phase * (3 - 2 * phase),
           p = start.clone().lerp(end, fly);
         const clearance = Math.min(0.53, 0.11 + 0.19 * dist);
         const lift = smooth(phase / 0.29) * smooth((1 - phase) / 0.31);
@@ -850,7 +899,14 @@ const GuitarMotion = (() => {
       const resume = start ? smooth(t / 0.32) : 1;
       const barre = rolls.map((_, i) => {
         const from = start?.barre[i] ?? Number(a.barre?.finger === i);
-        return from * (1 - blend) + Number(b.barre?.finger === i) * blend;
+        const to = Number(b.barre?.finger === i);
+        const sharesContact = retained[i - 1]?.length;
+        const turn = !sharesContact
+          ? blend
+          : from < to
+            ? 1 - (1 - blend) ** 3.8
+            : blend ** 3.8;
+        return from * (1 - turn) + to * turn;
       });
       if (start) {
         for (let i = 1; i < 5; i++) {
@@ -893,8 +949,8 @@ const GuitarMotion = (() => {
                 a[j].distanceTo(b[k + 1]),
                 a[j + 1].distanceTo(b[k]),
               );
-          if (gap >= 0.64) continue;
-          const push = resume * Math.min(0.11, (0.64 - gap) * 0.32);
+          if (gap >= 0.79) continue;
+          const push = resume * Math.min(0.11, (0.79 - gap) * 0.32);
           rolls[i] -= push;
           rolls[i + 1] += push;
           for (const h of [i, i + 1]) chains[h] = articulate(chains[h][0], h);
@@ -943,12 +999,7 @@ const GuitarMotion = (() => {
         barre: blend > 0.5 ? b.barre : a.barre,
         articulation: t < 1 ? { barre, rolls, couplings } : null,
         targets: b.targets,
-        heldNotes:
-          t === 1
-            ? b.heldNotes
-            : a.heldNotes?.map((notes, i) =>
-                notes.filter((note) => b.heldNotes[i].includes(note)),
-              ),
+        heldNotes: t === 1 ? b.heldNotes : retained,
         padContacts: b.padContacts,
         contactState: t < 1 ? contactState : null,
         contacts:
@@ -992,10 +1043,13 @@ const GuitarMotion = (() => {
           const t = Math.max(0, age);
           const launch = Math.min(spacing * 0.5, 0.006);
           const u = clamp(t / launch);
-          z = start + velocity * (t < launch ? launch * u * u * (2 - u) : t);
+          z =
+            start +
+            velocity *
+              (t < launch ? launch * u * u * u * (6 + u * (-8 + 3 * u)) : t);
         } else {
           const u = clamp((age - contact) / Math.max(0.0001, follow));
-          z = target + velocity * follow * (u - 0.5 * u * u);
+          z = target + velocity * follow * (u - u ** 3 + 0.5 * u ** 4);
         }
       } else {
         end = target - sign * (pluck ? 0.085 : 0.11);
@@ -1009,7 +1063,8 @@ const GuitarMotion = (() => {
       const recovery = clamp((age - duration) / recoveryDuration);
       const retreat = smooth(recovery);
       const reach = smooth(age / duration);
-      const lift = Math.sin(Math.PI * retreat) ** 2;
+      const lift = 4 * retreat * (1 - retreat);
+      const clearance = 0.115 + Math.min(0.16, 0.075 * Math.abs(next - end));
       const stroke = capture[down ? "down" : "up"];
       const roll = stroke
         ? sample(stroke.roll, reach) * Math.sin(Math.PI * reach) ** 2
@@ -1027,7 +1082,7 @@ const GuitarMotion = (() => {
       );
       this.right.position.set(
         23.8 + 0.068 * z * z,
-        0.083 + (pluck ? 0.16 : 0.46) * lift,
+        0.083 + clearance * lift,
         z,
       );
     }
@@ -1035,6 +1090,7 @@ const GuitarMotion = (() => {
   return {
     guide,
     drawGuide,
+    transitionPlan,
     Player,
     bind,
     weights,

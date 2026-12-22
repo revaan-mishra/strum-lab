@@ -2288,6 +2288,14 @@ select {
 .changeFingers li[data-keep] b {
   color: #b6e7cf;
 }
+.changeFingers li[data-release] .changeMark {
+  color: #d5dcd5;
+}
+.changeFingers li {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 
 .homeMatches,
 .playableSongs,
@@ -2331,8 +2339,7 @@ select {
   gap: 14px;
   min-width: 0;
 }
-.changeFingers .fingerDot,
-.changeLegend span:before {
+.changeFingers .fingerDot {
   display: inline-grid;
   place-items: center;
   width: 26px;
@@ -2356,7 +2363,7 @@ select {
   background: #b9f0a0;
 }
 .changeFingers {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .changeFingers li {
@@ -2371,32 +2378,12 @@ select {
   background: #b6e7cf1c;
 }
 .changeMark {
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 700;
   color: #ffd398;
 }
 .changeFingers li[data-keep] .changeMark {
   color: #b6e7cf;
-}
-.changeLegend {
-  display: grid;
-  gap: 3px;
-  margin: 0;
-  font-size: 11px;
-  color: var(--soft);
-}
-.changeLegend span:before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  margin-right: 5px;
-  vertical-align: middle;
-}
-.changeLegend [data-kind="keep"]:before {
-  background: #b6e7cf;
-}
-.changeLegend [data-kind="move"]:before {
-  background: #ffcf90;
 }
 .studioStrip .action.cue {
   display: inline-flex;
@@ -2441,7 +2428,6 @@ select {
   min-width: 34px;
 }
 @media (max-width: 650px) {
-  .changeLegend,
   .changeName {
     display: none;
   }
