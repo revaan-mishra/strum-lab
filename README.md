@@ -1,61 +1,97 @@
-[![Strum Lab — an acoustic guitarist against a vermilion sun](docs/social.png)](https://revaan-mishra.github.io/strum-lab/)
-
-<p align="center">
-  <strong><a href="https://revaan-mishra.github.io/strum-lab/">Strum the poster</a></strong>
-  &nbsp; · &nbsp; <a href="https://revaan-mishra.github.io/strum-lab/play/">Open the player</a>
-  &nbsp; · &nbsp; <a href="docs/PRACTICE.md">Player’s guide</a>
-  &nbsp; · &nbsp; <a href="docs/SETUP.md">Run locally</a>
-  &nbsp; · &nbsp; <a href="CHANGELOG.md">What’s new</a>
+<p>
+<a href="https://revaan-mishra.github.io/strum-lab/">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/poster-still.webp">
+  <img src="docs/readme/poster.webp" width="100%" alt="A poster of an acoustic guitarist. A guitar pick sweeps across the six strings, they shake, and the notes of each chord appear. This poster is in tune. Strum it.">
+</picture>
+</a>
 </p>
 
-# Learn the songs you love.
+<p align="center"><strong>Pick a chord. The guitar opens with it ready to strum.</strong></p>
 
-Strum Lab is a guitar practice app that runs in your browser. Pick a song, slow down the bar that trips you up, then play it back in context. The moving tab, animated 3D hands and guide guitar follow the arrangement. The hands are a visual guide for fingering and movement. Contact accuracy is still being refined.
+<p align="center">
+  <a href="https://revaan-mishra.github.io/strum-lab/#Am"><img src="docs/readme/pick-am.png" width="13%" alt="Strum Am"></a>
+  <a href="https://revaan-mishra.github.io/strum-lab/#C"><img src="docs/readme/pick-c.png" width="13%" alt="Strum C"></a>
+  <a href="https://revaan-mishra.github.io/strum-lab/#D"><img src="docs/readme/pick-d.png" width="13%" alt="Strum D"></a>
+  <a href="https://revaan-mishra.github.io/strum-lab/#F"><img src="docs/readme/pick-f.png" width="13%" alt="Strum F"></a>
+  <a href="https://revaan-mishra.github.io/strum-lab/#G"><img src="docs/readme/pick-g.png" width="13%" alt="Strum G"></a>
+  <a href="https://revaan-mishra.github.io/strum-lab/#Em"><img src="docs/readme/pick-em.png" width="13%" alt="Strum Em"></a>
+</p>
 
-**No account or MP3 required.** Your songs and practice history stay in this browser.
+<p align="center">You’ll hear recorded guitar notes, one string at a time. A cursor or a fingertip is all you need.</p>
 
-![Strum Lab Studio showing the House of the Rising Sun study, matching hands, gold and green finger markers, and the scrolling tab](docs/studio-player.jpg)
+# Learn the songs you love
 
-*The bundled House of the Rising Sun study in Learn mode.*
+The chords aren’t the hard part of guitar. The half second between them is.
 
-## One change, one finger
+Strum Lab is a guitar practice app for that half second. It runs in your browser, slows the music down around the change that trips you up, and shows both hands getting through it. Then it puts the change back in the song.
 
-Open **House of the Rising Sun** from **Songs**. The opening two bars of the 6/8 study go from Am to C. Try counting **ONE** two three **FOUR** five six while you pick.
+### [Open the player](https://revaan-mishra.github.io/strum-lab/play/)
 
-```text
-      Am                  C
-      1  2  3  4  5  6    1  2  3  4  5  6
- e |-----------0-------|-----------0-------|
- B |--------1-----1----|--------1-----1----|
- G |-----2-----------2-|-----0-----------0-|
- D |-------------------|-------------------|
- A |--0----------------|--3----------------|
- E |-------------------|-------------------|
-```
+There’s no account to make and no MP3 to find. Your songs and practice history stay in your browser.
 
-Keep your index on the B string at fret 1 and your middle finger on the D string at fret 2. After the sixth pick, move your ring finger from G, fret 2 to A, fret 3. The first note of C is right under that finger.
+## Move less
 
-Choose **Loop this change**. When the bass note lands on time, choose **Back to song** and play through D and F.
+<p>
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/change-still.webp">
+  <img src="docs/readme/change.webp" width="100%" alt="A 3D hand changes from Am to C. The index and middle fingers stay down while the ring finger crosses two strings.">
+</picture>
+</p>
 
-## Pick your next study
+Beginners tend to lift the whole hand and rebuild every chord from nothing. Look for what the two shapes share instead. From Am to C, two fingers are already home, so the change is one finger long.
 
-| If you’re working on… | Open | Listen for |
+Strum Lab finds those shared fingers for you. Gold marks what you’re playing, green marks what comes next, and a gold dot inside a green ring means leave that finger alone.
+
+## Miss on purpose
+
+<p>
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/strum-still.webp">
+  <img src="docs/readme/strum.webp" width="100%" alt="A pick swings down and up through six strings in time with one and two and three and four and. It misses the strings on the and of one and on three.">
+</picture>
+</p>
+
+A strumming pattern isn’t a list of downs and ups. Your hand swings like a pendulum, down on the numbers and up on the “ands”, and it never stops. The rhythm comes from the strokes that miss.
+
+Hold your hand still through the gap and you have to restart on time. Keep it swinging and the next stroke is already on its way. The picking hand in Strum Lab swings through its misses too, so you can copy it.
+
+## What your guitar is trying to tell you
+
+| You hear | It usually means | In Strum Lab |
 | --- | --- | --- |
-| Open chords | **Golden Hour** | A steady pulse through G, D, Em and C |
-| Picking | **House of the Rising Sun** | The bass on one and the high E on four |
-| Single notes | **Ode to Joy** | Two distinct attacks on the opening E |
-| Upstrokes | **Syncopated pickups** | The last upstroke before the chord changes |
+| A buzz | Your finger is too far back. Slide it up close to the fret wire, where it takes the least pressure. | Check where the fingertip lands on the neck |
+| A dead string | The finger next door is leaning on it. Arch your knuckles and come down on the tip. | Pause on the chord, then pick one string at a time |
+| A gap before each chord | You’re waiting for every finger to be ready. Land the finger that plays the bass first. | **Loop this change** |
+| Clean slow, messy fast | You jumped to a speed your hands haven’t learned. | Set the **speed** where you make no mistakes, then raise it 5% |
+| Right notes, wrong feel | Your fretting hand is taking all your attention. | **Rhythm only** |
+| “I was sure I was in time” | Everyone is, until they hear it back. | **Record** a take in **Play Along** |
 
-## Bring your own song
+Ten minutes a day beats an hour on Sunday. Your hands keep working out the movement between sessions, so give them more sessions.
 
-Search **Home** by title or artist. Open a built-in or saved arrangement immediately. **Search online** finds recording information and links to chart providers. A recording match alone cannot supply the guitar part.
+## Bring the song you actually want to play
 
-Use **Quick import** to paste a chart or direct score link. Import a Guitar Pro file or MusicXML score for written rhythm. Written parts follow the score. Chord sheets use estimated timing that you can edit. [See the import examples](docs/PRACTICE.md#bring-a-song).
+![Strum Lab Studio: a 3D fretting hand with gold and green finger markers, a close view of the picking hand, and tab scrolling underneath](docs/studio-player.jpg)
 
-Have a folder of guitar PDFs? One command turns it into a library you can search and filter as you type, in the local player or online. The library stays on your device. [Convert a PDF collection](docs/CORPUS.md).
+| You have | Do this |
+| --- | --- |
+| A title or an artist | Search **Home**. Anything in the app or your library opens at once. **Search online** finds recording details and links to chart sites, but a recording alone can’t supply the guitar part. |
+| Chords or tab as text | Paste it into **Quick import**. The timing is an estimate you can edit. |
+| A Guitar Pro or MusicXML file | Import it, or paste a direct link. The written rhythm is kept. |
+| A folder of PDFs | [Convert it with one command](docs/CORPUS.md) into a library you can search and filter as you type. It stays on your device. |
 
-## Under the hood
+[See the import examples](docs/PRACTICE.md#bring-a-song), or [work through your first change](docs/PRACTICE.md#one-change-one-finger).
 
-React and TypeScript drive the player. Web Audio schedules the attacks, and Three.js draws both hands. A shared fingering plan connects the chord diagram with the animated change; the model has contact and collision limitations. [How we test the hands](docs/RIG_AUDIT.md) covers contact, collisions and the limits of the model.
+## Built the way a guitar is
 
-[Setup](docs/SETUP.md) · [Contributing](CONTRIBUTING.md) · [Project status](TASK_STATE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Credits](THIRD_PARTY.md)
+**The frets follow the real spacing.** Each one shortens the string by the same ratio, the twelfth root of two. That’s why frets crowd together up the neck and why fret 12, exactly halfway, sounds an octave up. The 3D neck is drawn from that formula.
+
+**The tuning has a kink, and the app respects it.** Neighbouring strings are five frets apart, except G to B, which is four. It’s the reason a shape you know changes when it crosses that pair.
+
+**The hands are solved, not filmed.** A shared fingering plan drives the chord diagram and the 3D hand, so they use the same fingers. The hands are a guide to fingering and movement, and contact is still being refined. [How we test the hands](docs/RIG_AUDIT.md) covers contact, collisions and the limits of the model.
+
+React and TypeScript run the player, Web Audio schedules every note and Three.js draws the hands.
+
+---
+
+[Player’s guide](docs/PRACTICE.md) · [What’s new](CHANGELOG.md) · [Run locally](docs/SETUP.md) · [Contributing](CONTRIBUTING.md) · [Project status](TASK_STATE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Credits](THIRD_PARTY.md)

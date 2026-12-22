@@ -293,6 +293,16 @@ addEventListener("keydown", (e) => {
   const i = "123456".indexOf(e.key);
   if (i >= 0 && !e.repeat && !game) choose(posterChords[i]);
 });
+// A link such as #C opens the poster with that chord already chosen.
+function readHash() {
+  const name = location.hash.slice(1);
+  if (!posterChords.includes(name)) return;
+  chord = name;
+  paintPicks();
+  $("hint").textContent = `${name} is ready. ${touch ? "Tap the guitar, then swipe across the strings." : "Click the guitar, then run your cursor across the strings."}`;
+}
+readHash();
+addEventListener("hashchange", readHash);
 // One silent run across the strings on arrival, to show they move.
 if (!calm.matches) strings.forEach((_, i) => setTimeout(() => shake(i, 0.8), 700 + i * 90));
 

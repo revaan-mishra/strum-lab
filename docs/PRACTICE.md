@@ -17,6 +17,34 @@
 
 *Tab detail from an earlier build of Ode to Joy.* Pick the opening E twice. The number stays the same because your fretting hand has nothing to change.
 
+## One change, one finger
+
+Open **House of the Rising Sun** from **Songs**. The opening two bars of the 6/8 study go from Am to C. Try counting **ONE** two three **FOUR** five six while you pick.
+
+```text
+      Am                  C
+      1  2  3  4  5  6    1  2  3  4  5  6
+ e |-----------0-------|-----------0-------|
+ B |--------1-----1----|--------1-----1----|
+ G |-----2-----------2-|-----0-----------0-|
+ D |-------------------|-------------------|
+ A |--0----------------|--3----------------|
+ E |-------------------|-------------------|
+```
+
+Keep your index on the B string at fret 1 and your middle finger on the D string at fret 2. After the sixth pick, move your ring finger from G, fret 2 to A, fret 3. The first note of C is right under that finger.
+
+Choose **Loop this change**. When the bass note lands on time, choose **Back to song** and play through D and F.
+
+## Pick your next study
+
+| If you’re working on… | Open | Listen for |
+| --- | --- | --- |
+| Open chords | **Golden Hour** | A steady pulse through G, D, Em and C |
+| Picking | **House of the Rising Sun** | The bass on one and the high E on four |
+| Single notes | **Ode to Joy** | Two distinct attacks on the opening E |
+| Upstrokes | **Syncopated pickups** | The last upstroke before the chord changes |
+
 ## Get through a difficult change
 
 1. Select the chord before the difficult one, then **Loop this change**.
