@@ -2,7 +2,7 @@
 
 # Publishing Strum Lab
 
-The [public player](https://revaan-mishra.github.io/strum-lab/) follows the `main` branch of [revaan-mishra/strum-lab](https://github.com/revaan-mishra/strum-lab). The [Pages workflow](../.github/workflows/pages.yml) installs dependencies, builds the application, checks privacy and deploys the contents of `web/`.
+The [public player](https://revaan-mishra.github.io/strum-lab/play/) follows the `main` branch of [revaan-mishra/strum-lab](https://github.com/revaan-mishra/strum-lab). The [Pages workflow](../.github/workflows/pages.yml) installs dependencies, builds the application, checks privacy and deploys the contents of `web/`.
 
 ## Before merging
 

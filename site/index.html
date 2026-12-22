@@ -23,6 +23,7 @@
   <body>
     <a class="skip" href="#main">Skip to content</a>
     <header class="bar">
+      <a class="guide" href="#how">How to use it</a>
       <button id="sound" type="button" aria-pressed="false">Turn sound on</button>
       <a class="open" href="play/">Open Strum Lab</a>
     </header>
@@ -46,7 +47,11 @@
             <p>Strum Lab is a guitar practice app that runs in your browser.</p>
             <p id="hint" aria-live="polite">Click a chord, then run your cursor across the strings.</p>
           </div>
-          <div class="picks" id="picks" role="group" aria-label="Choose a chord and strum it"></div>
+          <div class="act">
+            <div class="picks" id="picks" role="group" aria-label="Choose a chord and strum it"></div>
+            <a class="open big" href="play/">Open Strum Lab</a>
+            <a class="howlink" href="#how">How to use it</a>
+          </div>
         </div>
       </section>
 
@@ -85,18 +90,21 @@
         </div>
       </section>
 
-      <section class="studio" aria-labelledby="studio-title">
+      <section class="studio" id="how" aria-labelledby="studio-title">
         <div class="wide">
           <div class="head">
-            <h2 id="studio-title">In the Studio, the whole song works like that.</h2>
-            <p>The hands, the next chord and the tab all follow one clock. Slow it down and every attack stays where it was written.</p>
+            <h2 id="studio-title">How to use Strum Lab</h2>
+            <p>Open it in your browser with your guitar in your hands. There’s nothing to install.</p>
           </div>
-          <a class="shot" href="play/"><img src="studio.jpg" width="1440" height="852" loading="lazy" alt="Strum Lab Studio playing House of the Rising Sun: animated hands on the neck, a diagram showing one finger moving from Am to C, and scrolling tab" /></a>
-          <dl class="facts">
-            <div><dt>Loop one change</dt><dd>Repeat two bars until the bass note lands, then go back to the song.</dd></div>
-            <div><dt>Play along</dt><dd>Record a take over the guide guitar, then listen back.</dd></div>
-            <div><dt>See it your way</dt><dd>Both hands in 3D, or a flat diagram when that reads better.</dd></div>
-          </dl>
+          <a class="shot" href="play/"><picture><source media="(max-width: 600px)" srcset="how-to-phone.jpg" width="780" height="1980" /><img src="how-to.jpg" width="1440" height="900" loading="lazy" alt="The Strum Lab Studio with five numbered controls: Songs, Play, the gold and green key, the speed menu, and Loop this change" /></picture></a>
+          <ol class="steps">
+            <li><h3>Pick a song</h3><p>Open Songs and choose one. On a phone, it’s in the ☰ menu. Golden Hour is a good first session.</p></li>
+            <li><h3>Press Play</h3><p>The tab moves and both hands show you the part.</p></li>
+            <li><h3>Follow the gold</h3><p>Gold is now, green is next. The number on the neck is the finger to use.</p></li>
+            <li><h3>Slow it down</h3><p>Choose a lower speed, such as 50%, until it’s clean.</p></li>
+            <li><h3>Loop the hard part</h3><p>Loop this change repeats one chord change until it lands.</p></li>
+          </ol>
+          <a class="open big" href="play/">Open Strum Lab</a>
         </div>
       </section>
 

@@ -1,3 +1,9 @@
+<p align="center">
+  <a href="https://revaan-mishra.github.io/strum-lab/play/"><img src="docs/readme/open.png" width="100%" alt="Open Strum Lab. Runs in your browser. Nothing to install, no account."></a>
+</p>
+
+<p align="center"><strong><a href="https://revaan-mishra.github.io/strum-lab/play/">revaan-mishra.github.io/strum-lab/play</a></strong> &nbsp; · &nbsp; <a href="#how-to-use-it">How to use it</a></p>
+
 <p>
 <a href="https://revaan-mishra.github.io/strum-lab/">
 <picture>
@@ -26,9 +32,19 @@ The chords aren’t the hard part of guitar. The half second between them is.
 
 Strum Lab is a guitar practice app for that half second. It runs in your browser, slows the music down around the change that trips you up, and shows both hands getting through it. Then it puts the change back in the song.
 
-### [Open the player](https://revaan-mishra.github.io/strum-lab/play/)
+## How to use it
 
-There’s no account to make and no MP3 to find. Your songs and practice history stay in your browser.
+**[Open Strum Lab](https://revaan-mishra.github.io/strum-lab/play/)** with your guitar in your hands. The numbers match the picture.
+
+![The Strum Lab Studio with five numbered controls: Songs at the top, Play at the bottom, the gold and green key, the speed menu, and Loop this change](docs/how-to.jpg)
+
+1. **Pick a song.** Open **Songs** and choose one. On a phone, it’s in the ☰ menu. **Golden Hour** is a good first session, with four open chords.
+2. **Press Play.** The tab moves, the guide guitar sounds and both hands show you the part.
+3. **Follow the gold.** Gold is what you play now. Green is what comes next. The number on the neck is the finger to use: 1 index, 2 middle, 3 ring, 4 little.
+4. **Slow it down.** Choose a lower speed, such as 50%, until you can play it cleanly.
+5. **Loop the hard part.** Choose **Loop this change** to repeat one chord change. **Back to song** takes you out again.
+
+Your songs and practice history stay in your browser. [Read the full player’s guide](docs/PRACTICE.md).
 
 ## Move less
 

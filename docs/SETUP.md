@@ -2,7 +2,7 @@
 
 # Run Strum Lab locally
 
-For a quick session, [open the browser player](https://revaan-mishra.github.io/strum-lab/). To keep an offline copy or work on the code, use the steps below.
+For a quick session, [open the browser player](https://revaan-mishra.github.io/strum-lab/play/). To keep an offline copy or work on the code, use the steps below.
 
 ## Build the app
 

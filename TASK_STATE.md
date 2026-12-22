@@ -2,7 +2,7 @@
 
 # What’s working
 
-**[Play in the browser](https://revaan-mishra.github.io/strum-lab/)** · [Player’s guide](docs/PRACTICE.md) · [Implementation notes](docs/RIG_AUDIT.md)
+**[Play in the browser](https://revaan-mishra.github.io/strum-lab/play/)** · [Player’s guide](docs/PRACTICE.md) · [Implementation notes](docs/RIG_AUDIT.md)
 
 The [Strum Lab repository](https://github.com/revaan-mishra/strum-lab) is the maintained source. The Pages workflow builds the player from `main`. Studio is the practice screen inside Strum Lab.
 

@@ -2,7 +2,7 @@
 
 # From the first bar to a full take
 
-[Open Strum Lab](https://revaan-mishra.github.io/strum-lab/) and find **Golden Hour**. Select **Learn**, then press Play. Space plays or pauses when the player has focus.
+[Open Strum Lab](https://revaan-mishra.github.io/strum-lab/play/) and find **Golden Hour**. Select **Learn**, then press Play. Space plays or pauses when the player has focus.
 
 ## Read the two sets of numbers
 

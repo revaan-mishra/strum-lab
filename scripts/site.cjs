@@ -5,7 +5,8 @@ const out = "_site";
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync("site", out, { recursive: true });
 fs.cpSync("web", path.join(out, "play"), { recursive: true });
-fs.copyFileSync("docs/studio-player.jpg", path.join(out, "studio.jpg"));
+for (const name of ["how-to.jpg", "how-to-phone.jpg"])
+  fs.copyFileSync(path.join("docs", name), path.join(out, name));
 fs.copyFileSync("docs/social.png", path.join(out, "social.png"));
 fs.writeFileSync(path.join(out, ".nojekyll"), "");
 
