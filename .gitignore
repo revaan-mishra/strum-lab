@@ -25,3 +25,8 @@ dist/
 
 /.source.bundle
 /.openai/
+
+# Private PDF corpora and converted song libraries
+*.pdf
+Strum-Lab-Corpus*.json
+* - Strum Lab Import*/

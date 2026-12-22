@@ -9,9 +9,13 @@
 
 # Learn the songs you love.
 
-Strum Lab is a guitar practice app that runs in your browser. Pick a song, slow down the bar that trips you up, then play it back in context. The moving tab, 3D hands and guide guitar follow the same score.
+Strum Lab is a guitar practice app that runs in your browser. Pick a song, slow down the bar that trips you up, then play it back in context. The moving tab, animated 3D hands and guide guitar follow the arrangement. The hands are a visual guide for fingering and movement. Contact accuracy is still being refined.
 
 **No account or MP3 required.** Your songs and practice history stay in this browser.
+
+![Strum Lab Studio showing the House of the Rising Sun study, animated hands, chord-change guide and tablature](docs/studio-player.jpg)
+
+*The bundled House of the Rising Sun study in Learn mode.*
 
 ## One change, one finger
 
@@ -45,10 +49,12 @@ Choose **Loop this change**. When the bass note lands on time, choose **Back to 
 
 Search **Home** by title or artist. Open a built-in or saved arrangement immediately. **Search online** finds recording information and links to chart providers. A recording match alone cannot supply the guitar part.
 
-Import a chart, Guitar Pro file or MusicXML score, or enter the chords yourself. Written parts follow the score. Chord sheets use estimated timing that you can edit. [See the import examples](docs/PRACTICE.md#bring-a-song).
+Use **Quick import** to paste a chart or direct score link. Import a Guitar Pro file or MusicXML score for written rhythm. Written parts follow the score. Chord sheets use estimated timing that you can edit. [See the import examples](docs/PRACTICE.md#bring-a-song).
+
+Have a collection of PDFs? Convert the folder on your computer. Search the full collection in the local player or merge its playable sketches into the online player. [Import a PDF corpus](docs/CORPUS.md).
 
 ## Under the hood
 
-React and TypeScript drive the player. Web Audio schedules the attacks, and Three.js draws both hands. A shared fingering plan connects the chord diagram with the animated change. [How we test the hands](docs/RIG_AUDIT.md) covers contact, collisions and the limits of the model.
+React and TypeScript drive the player. Web Audio schedules the attacks, and Three.js draws both hands. A shared fingering plan connects the chord diagram with the animated change; the model has contact and collision limitations. [How we test the hands](docs/RIG_AUDIT.md) covers contact, collisions and the limits of the model.
 
 [Setup](docs/SETUP.md) · [Contributing](CONTRIBUTING.md) · [Project status](TASK_STATE.md) · [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Credits](THIRD_PARTY.md)

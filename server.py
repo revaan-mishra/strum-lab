@@ -90,6 +90,17 @@ class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   if not self.allowed():return self.send_error(403)
   u=urlsplit(self.path); path=u.path
+  if path in ('/corpus','/corpus-song'):
+   if self.headers.get('X-Strum')!='local':return self.send_error(403)
+   import corpus_catalog
+   try:
+    params=parse_qs(u.query,keep_blank_values=True)
+    key='q' if path=='/corpus' else 'id'
+    if set(params)!={key} or len(params[key])!=1:return self.send_error(400)
+    result=(corpus_catalog.search if path=='/corpus' else corpus_catalog.open_song)(params[key][0])
+    if result is None:return self.send_error(404)
+    return self.reply(json.dumps(result,ensure_ascii=False).encode())
+   except ValueError:return self.send_error(400)
   if path in ('/search','/chart'):
    if self.headers.get('X-Strum')!='local':return self.send_error(403)
    import scrape

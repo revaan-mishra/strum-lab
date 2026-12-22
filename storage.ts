@@ -33,3 +33,24 @@ export function blobDB(key: string, value?: Blob | null): Promise<Blob> {
     };
   });
 }
+
+// Commit related backup keys before updating React. Restore the previous values if
+// any write fails (for example when a large collection fills browser storage).
+export function writeBatch(values: Record<string, unknown>) {
+  const entries = Object.entries(values).map(
+    ([key, value]) => [key, JSON.stringify(value)] as const,
+  );
+  const before = entries.map(
+    ([key]) => [key, localStorage.getItem(key)] as const,
+  );
+  try {
+    for (const [key, value] of entries) localStorage.setItem(key, value);
+  } catch {
+    for (const [key] of entries) localStorage.removeItem(key);
+    for (const [key, value] of before)
+      if (value !== null) localStorage.setItem(key, value);
+    throw Error(
+      "Backup was not imported: browser storage is full or unavailable. Existing songs were kept. Export your work and free browser storage before retrying.",
+    );
+  }
+}

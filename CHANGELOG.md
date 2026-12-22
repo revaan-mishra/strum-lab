@@ -2,6 +2,14 @@
 
 # What’s new
 
+## 22 December 2026 · Your song collection
+
+- **PDF corpus import.** Convert a folder of private chord sheets and plain tabs into searchable arrangements, with duplicate detection, retained page text and a review report.
+- **Quick chart import.** Paste a chart or direct score link from the song search and prepare it for Studio. Estimated timing remains clearly identified.
+- **Larger libraries.** Search the full converted collection directly on the local server. View more saved songs on demand and merge backups without silently replacing saved data if storage is full.
+
+[PDF corpus guide](docs/CORPUS.md)
+
 ## 22 December 2026 · Chord changes
 
 - **See what stays put.** The next chord shows numbered finger actions and a diagram with move arrows and barre spans. The diagram and animated hand share the same finger assignments.

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Search, ArrowUpRight, Play, ChevronRight } from "lucide-react";
 import { Song, identity, timeline } from "./engine";
 import { matchingRecording, normalizeSongText } from "./discovery";
+import { scoreLinkURL } from "./scoreLink";
 type SongMatch = { trackId: number; trackName: string; artistName: string };
 const localServer = ["127.0.0.1", "localhost", "[::1]"].includes(
   location.hostname,
@@ -11,7 +12,7 @@ type OnlineProps = {
   query: string;
   search: (value: string) => void;
   open: (song: Song) => void;
-  edit: (song: Song) => void;
+  edit: (song: Song & { importURL?: string }) => void;
   playable: Song[];
   children: React.ReactNode;
 };
@@ -30,7 +31,8 @@ export function Online({
     [submitted, setSubmitted] = useState(query.trim()),
     [songMatches, setSongMatches] = useState<SongMatch[]>([]),
     [match, setMatch] = useState<SongMatch>(),
-    [findingSongs, setFindingSongs] = useState(false);
+    [findingSongs, setFindingSongs] = useState(false),
+    [quick, setQuick] = useState("");
   useEffect(() => {
     setSongMatches([]);
     setMatch(undefined);
@@ -111,6 +113,7 @@ export function Online({
       if (!item) {
         set(data);
         msg(data.length ? "" : "No matching charts. Try just the song title.");
+        if (data.length === 1) void load(data[0]);
         return;
       }
       const tokens = data.chords.map((v: string) =>
@@ -144,6 +147,41 @@ export function Online({
     } finally {
       if (!req.signal.aborted) wait(false);
     }
+  }
+  function quickImport() {
+    const value = quick.trim();
+    if (!value || busy) return;
+    const base = {
+      name: match?.trackName || submitted || query.trim() || "Imported chart",
+      by: match?.artistName || "",
+      speed: 80,
+      unit: 4,
+      meter: 4,
+      text: "",
+    };
+    if (/^https?:\/\//i.test(value)) {
+      try {
+        scoreLinkURL(value);
+        edit({ ...base, importURL: value });
+      } catch (error) {
+        msg(
+          error.message +
+            " For a chart webpage, copy its visible chords or tab into this box, or download its score file.",
+        );
+      }
+      return;
+    }
+    if (value.length > 100000)
+      return msg("Paste a chart under 100,000 characters.");
+    const song = { ...base, text: value, unit: value.includes("|") ? 0.5 : 4 };
+    let warning = "";
+    try {
+      timeline(song);
+    } catch (error) {
+      warning = error.message;
+    }
+    choose({ s: song, warning });
+    msg("");
   }
   const chartQuery = match
     ? `${match.trackName} ${match.artistName}`
@@ -185,6 +223,47 @@ export function Online({
             {busy ? "Searching…" : "Search online"}
           </button>
         </form>
+        <details open={!submitted}>
+          <summary>Quick import · paste a chart or score link</summary>
+          <label>
+            Chords, text tab, ChordPro, or a direct HTTPS score file link
+            <textarea
+              rows={3}
+              value={quick}
+              onChange={(event) => setQuick(event.target.value)}
+              placeholder={"G D Em C\nOr https://publisher.com/song.musicxml"}
+              aria-label="Quick chart import"
+            />
+          </label>
+          <div className="tools wrap">
+            <button
+              className="primary"
+              disabled={busy || !quick.trim()}
+              onClick={quickImport}
+            >
+              Prepare chart
+            </button>
+            <button
+              onClick={() =>
+                edit({
+                  name: match?.trackName || query.trim(),
+                  by: match?.artistName || "",
+                  text: "",
+                  speed: 80,
+                  unit: 4,
+                  meter: 4,
+                })
+              }
+            >
+              Choose a score file
+            </button>
+          </div>
+          <p>
+            Use your own charts or material you have permission to import. Links
+            need a direct, publicly downloadable file; some providers require
+            downloading it first.
+          </p>
+        </details>
       </section>
       {children}
       <section
@@ -201,7 +280,7 @@ export function Online({
             </p>
             <p>
               {hit.warning ||
-                "Estimated rhythm · 80 BPM. Check the capo and any ornaments in the original."}
+                "Practice preview · estimated rhythm at 80 BPM. Check notes, capo and ornaments against your source."}
             </p>
             {!hit.warning && (
               <button className="primary" onClick={() => open(hit.s)}>
@@ -210,14 +289,20 @@ export function Online({
               </button>
             )}
             <button onClick={() => edit(hit.s)}>Edit & save</button>
-            <a target="_blank" rel="noreferrer" href={hit.s.link}>
-              Source <ArrowUpRight size={14} />
-            </a>
+            {hit.s.link && (
+              <a target="_blank" rel="noreferrer" href={hit.s.link}>
+                Source <ArrowUpRight size={14} />
+              </a>
+            )}
           </section>
         )}
         {rows.length > 0 && (
           <>
-            <h3>Online versions</h3>
+            <h3>Online versions · preview before playing</h3>
+            <p>
+              Imported chord order and simplified tab use estimated timing. The
+              source may include techniques this preview cannot reproduce.
+            </p>
             <div className="versions">
               {rows.map((x) => (
                 <div className="row" key={x.slug}>
@@ -340,5 +425,129 @@ export function Online({
         </div>
       </section>
     </>
+  );
+}
+
+// Search the optional loopback corpus by metadata; load only the selected score.
+export function LocalCorpus({
+  query,
+  open,
+  saved,
+  browse = false,
+}: {
+  query: string;
+  open: (song: Song) => void;
+  saved: Song[];
+  browse?: boolean;
+}) {
+  const [result, setResult] = useState<{ total: number; songs: any[] }>({
+    total: 0,
+    songs: [],
+  });
+  const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState("");
+  const request = useRef<AbortController>();
+  useEffect(() => {
+    if (location.hostname !== "127.0.0.1" || (!browse && !query.trim())) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `/corpus?q=${encodeURIComponent(query.trim())}`,
+          { headers: { "X-Strum": "local" }, signal: controller.signal },
+        );
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (!Array.isArray(data.songs) || !Number.isInteger(data.total))
+          throw Error();
+        if (!controller.signal.aborted) {
+          setResult(data);
+          setStatus("");
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setResult({ total: 0, songs: [] });
+          setStatus("");
+        }
+      }
+    }, 250);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      setResult({ total: 0, songs: [] });
+    };
+  }, [query, browse]);
+  useEffect(() => () => request.current?.abort(), []);
+  if (
+    location.hostname !== "127.0.0.1" ||
+    (!browse && !query.trim()) ||
+    (!result.total && !status)
+  )
+    return null;
+  const ids = new Set(saved.map((song) => song.id).filter(Boolean));
+  const rows = result.songs.filter((song) => !ids.has(song.id));
+  async function load(id: string) {
+    request.current?.abort();
+    const controller = (request.current = new AbortController());
+    setLoading(id);
+    setStatus("Opening local arrangement…");
+    try {
+      const response = await fetch(
+        `/corpus-song?id=${encodeURIComponent(id)}`,
+        { headers: { "X-Strum": "local" }, signal: controller.signal },
+      );
+      const song = await response.json();
+      if (!response.ok || song.error)
+        throw Error(song.error || "Could not open this local arrangement.");
+      timeline(song);
+      if (!controller.signal.aborted) {
+        setStatus("");
+        open(song);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setStatus(error.message);
+    } finally {
+      if (!controller.signal.aborted) setLoading("");
+    }
+  }
+  return (
+    <section className="panel" aria-label="Local chart corpus">
+      <h3>
+        Local chart corpus <small>{result.total} matches</small>
+      </h3>
+      <p>
+        Searches your prepared collection on this computer. PDF sketches need
+        checking against the source; timing may be estimated.
+      </p>
+      {status && <p role="status">{status}</p>}
+      {rows.map((song) => (
+        <div className="row line" key={song.id}>
+          <button
+            className="entry grow"
+            disabled={Boolean(loading)}
+            onClick={() => load(song.id)}
+          >
+            <span className="grow">
+              {song.name}
+              <em>
+                {song.by || "Unknown artist"} · Local ·{" "}
+                {song.quality || "Practice arrangement"}
+                {song.speed ? ` · ${song.speed} BPM` : ""}
+              </em>
+            </span>
+            <Play size={17} />
+          </button>
+        </div>
+      ))}
+      {result.total > result.songs.length && (
+        <p>
+          Showing {result.songs.length} metadata matches. Add a title or artist
+          to narrow the collection.
+        </p>
+      )}
+      {!rows.length && (
+        <p>These matches are already in your saved arrangements.</p>
+      )}
+    </section>
   );
 }

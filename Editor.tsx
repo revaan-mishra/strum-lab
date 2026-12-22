@@ -35,15 +35,16 @@ export function Editor({ item, close, save }: any) {
     [raw, text] = state(""),
     [mel, melody] = state(false),
     [busy, b] = state(false),
-    [showScoreLink, setShowScoreLink] = state(false),
-    [scoreLink, setScoreLink] = state("");
+    [showScoreLink, setShowScoreLink] = state(Boolean(item.importURL)),
+    [scoreLink, setScoreLink] = state(item.importURL || "");
   const linkRequest = useRef<AbortController | null>(null);
   const change = (v: any) => set((s: any) => ({ ...s, ...v }));
   effect(() => {
     $("editor").showModal();
+    if (item.importURL) void openScoreLink();
     return () => linkRequest.current?.abort();
   }, []);
-  async function load(f: File) {
+  async function load(f: File, sourceURL = "") {
     if (!f) return;
     b(true);
     err("");
@@ -53,7 +54,7 @@ export function Editor({ item, close, save }: any) {
         const imported = await scoreFile(f);
         const sourceKey = "score-" + crypto.randomUUID();
         await blobDB(sourceKey, f);
-        set({ ...imported, sourceKey });
+        set({ ...imported, sourceKey, link: sourceURL || imported.link || "" });
         err(imported.importNotes);
       } else if (f.type.startsWith("image/") || /\.pdf$/i.test(f.name)) {
         const v = await recognize(f);
@@ -87,6 +88,7 @@ export function Editor({ item, close, save }: any) {
         set({
           name,
           text: await f.text(),
+          link: sourceURL,
           speed: 80,
           unit: 4,
           by: "",
@@ -98,8 +100,8 @@ export function Editor({ item, close, save }: any) {
       b(false);
     }
   }
-  async function openScoreLink(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function openScoreLink(event?: React.FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
     if (busy || linkRequest.current) return;
     const request = new AbortController();
     linkRequest.current = request;
@@ -110,7 +112,7 @@ export function Editor({ item, close, save }: any) {
       if (request.signal.aborted) return;
       setShowScoreLink(false);
       setScoreLink("");
-      await load(file);
+      await load(file, scoreLink);
     } catch (e) {
       if (!request.signal.aborted) err(e.message);
     } finally {
@@ -168,7 +170,11 @@ export function Editor({ item, close, save }: any) {
           Detect melody instead of chords
         </label>
       </div>
-      <form id="score-link-form" hidden={!showScoreLink} onSubmit={openScoreLink}>
+      <form
+        id="score-link-form"
+        hidden={!showScoreLink}
+        onSubmit={openScoreLink}
+      >
         {showScoreLink && (
           <>
             <label>
@@ -300,7 +306,11 @@ export function Editor({ item, close, save }: any) {
           Detach audio
         </button>
       )}
-      {error && <p className="gold" role="status">{error}</p>}
+      {error && (
+        <p className="gold" role="status">
+          {error}
+        </p>
+      )}
       <button
         className="primary"
         disabled={busy}

@@ -38,6 +38,23 @@ STRUM_PORT=47829 GUITAR_FOLDER="$PWD/my-lessons" STRUM_DATA="$PWD/.local" python
 
 For macOS text recognition, install the Xcode command line tools and run `swiftc Recognize.swift -o Recognize`.
 
+## Convert a private PDF collection
+
+On macOS with Python 3 and Poppler installed, double-click [corpus-import.command](../scripts/corpus-import.command) in Finder. The launcher reads `~/Downloads/Guitar Tabs Corpus` by default. You can also run it from a terminal with a different folder.
+
+```sh
+brew install poppler
+python3 scripts/corpus.py
+# Or specify another folder
+python3 scripts/corpus.py "$HOME/Downloads/Guitar Tabs Corpus" --output "$HOME/Documents/Strum Lab Import"
+```
+
+The original PDFs stay in place. The tool creates a new private output directory with an extracted-text archive, importable charts and a per-file review report. It refuses to overwrite an existing output directory. For image-only documents, optionally install local OCRmyPDF and add `--ocr`. OCR results still need review.
+
+Once converted, search the whole local collection from Home or Songs with the local server running. For a different output directory, launch with `STRUM_CORPUS="$HOME/Documents/Strum Lab Import/Strum-Lab-Corpus.json" python3 server.py --open`.
+
+See the [PDF corpus guide](CORPUS.md) for what can be converted and how to add the charts to the online player.
+
 ## Check changes
 
 ```sh
@@ -46,6 +63,7 @@ npm test
 npm run check:privacy
 npm run test:ui
 npm run test:local
+npm run test:corpus
 ```
 
 The UI suite uses local Chrome. For bundled Chromium run `npx playwright install chromium`, then use `BUNDLED_BROWSER=1 npm run test:ui`.

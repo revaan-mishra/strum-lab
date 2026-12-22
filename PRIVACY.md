@@ -13,3 +13,9 @@ Integrated chart lookup from the local server sends a submitted query or request
 Playable arrangement search and related practice suggestions run locally in the browser. Online song lookup sends the title or artist you submit to the public iTunes Search API for metadata. Chart sites receive your search terms when you open their links. The lookup does not attach local charts, recordings or practice data.
 
 Importing a direct score link requests the file from its host in your browser. The host may see the requested URL and normal connection information such as your IP address. The request omits browser credentials and the referring page URL. It sends no chart text, recordings or practice data. Cross-origin access depends on the host. You can also download the score and import the file from your device.
+
+## PDF song collections
+
+The batch converter reads the selected PDF folder locally. It writes extracted text, generated song backups and a review report to a separate local directory. Optional OCR runs on the device. None of these files are part of the public app, and the converter makes no network requests. The local player can query the converted backup over its private same-origin loopback server and load one song at a time. Merging the backup copies the arrangements into the selected browser’s local storage. Treat the backup and review folder as private.
+
+Product screenshots published in the repository use bundled studies and synthetic data.

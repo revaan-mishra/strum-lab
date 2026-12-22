@@ -3,11 +3,12 @@
   "private": true,
   "scripts": {
     "build": "esbuild app.tsx --bundle --minify --legal-comments=linked --outfile=web/app.js",
-    "test": "tsc --noEmit && node checks.cjs && node --test tests/rig.cjs tests/performance.cjs tests/surface.cjs tests/score-link.cjs",
+    "test": "tsc --noEmit && node checks.cjs && node --test tests/rig.cjs tests/performance.cjs tests/surface.cjs tests/score-link.cjs tests/backup-storage.cjs",
     "test:ui": "node ui-review.cjs && node tests/workflow.cjs",
     "start": "python3 server.py --open",
     "check:privacy": "node scripts/privacy.cjs",
-    "test:local": "python3 tests/local.py"
+    "test:local": "python3 tests/local.py",
+    "test:corpus": "python3 tests/corpus.py"
   },
   "dependencies": {
     "@coderline/alphatab": "1.5.0",

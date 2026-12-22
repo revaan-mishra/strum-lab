@@ -27,13 +27,13 @@ import {
   fromLesson,
 } from "./engine";
 
-import { read, write } from "./storage";
+import { read, write, writeBatch } from "./storage";
 
 import { quality, identity } from "./engine";
 
 import { createRoot } from "react-dom/client";
 
-import { Online } from "./Search";
+import { Online, LocalCorpus } from "./Search";
 import { findPlayable, recommendSongs } from "./discovery";
 
 import { Studio } from "./Studio";
@@ -93,7 +93,8 @@ function App() {
     [initial, setInitial] = state<any>({}),
     [drawer, toggle] = state(false),
     [back, setBack] = state<any>(null),
-    [notice, say] = state("");
+    [notice, say] = state(""),
+    [visibleSongs, setVisibleSongs] = state(40);
   const playableSaved: Song[] = React.useMemo(
     () => songs.filter(valid),
     [songs],
@@ -219,9 +220,16 @@ function App() {
   const lastSection = timeline(song).sections.find(
     (s) => s.start <= saved && s.end >= saved,
   )?.name;
-  const matches = findPlayable(all, query);
+  const matches = React.useMemo(() => findPlayable(all, query), [all, query]);
+  effect(() => setVisibleSongs(40), [query]);
   const recommendations = React.useMemo(
-    () => recommendSongs(all, song, identity, (item) => timeline(item).events),
+    () =>
+      recommendSongs(
+        [...catalog, ...playableSaved.slice(0, 150)],
+        song,
+        identity,
+        (item) => timeline(item).events,
+      ),
     [all, song],
   );
   function playableEntry(s: Song, i: number, reason?: string) {
@@ -261,37 +269,55 @@ function App() {
     setEdit({ name: "", by: "", text: "", speed: 80, meter: 4, unit: 4 });
   async function restore(file: File) {
     try {
+      if (file.size > 20 * 1024 * 1024)
+        throw Error("Choose a backup smaller than 20 MB.");
       const d = JSON.parse(await file.text()),
         arr = Array.isArray(d)
           ? d
-          : d.version === 2 && Array.isArray(d.list)
+          : d?.version === 2 && Array.isArray(d.list)
             ? d.list.map(fromLesson)
-            : d.songs;
+            : d?.songs;
       if (!Array.isArray(arr) || !arr.every(valid))
-        throw Error("Choose a Strum Lab chart export.");
-      setSongs([
-        ...songs,
-        ...arr.filter(
-          (s: Song) => !songs.some((v: Song) => identity(s) === identity(v)),
-        ),
-      ]);
-      if (
-        d.format === "SL2" &&
+        throw Error("Choose a Strum Lab chart export. No songs were changed.");
+      const seen = new Set(songs.map(identity));
+      const added = arr.filter((s: Song) => {
+        const key = identity(s);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      const nextSongs = [...songs, ...added];
+      const nextHistory =
+        d?.format === "SL2" &&
         Array.isArray(d.history) &&
         d.history.every((h: any) => valid(h.song))
-      )
-        log([
-          ...history,
-          ...d.history.filter(
-            (h: any) => !history.some((v: any) => v.id === h.id),
-          ),
-        ]);
-      if (d.format === "SL2" && Array.isArray(d.marks))
-        mark([
-          ...book,
-          ...d.marks.filter((h: any) => !book.some((v: any) => v.id === h.id)),
-        ]);
-      say("Backup merged. Existing songs kept.");
+          ? [
+              ...history,
+              ...d.history.filter(
+                (h: any) => !history.some((v: any) => v.id === h.id),
+              ),
+            ]
+          : history;
+      const nextMarks =
+        d?.format === "SL2" && Array.isArray(d.marks)
+          ? [
+              ...book,
+              ...d.marks.filter(
+                (h: any) => h && !book.some((v: any) => v.id === h.id),
+              ),
+            ]
+          : book;
+      writeBatch({
+        "sl-songs": nextSongs,
+        "sl-history": nextHistory,
+        "sl-marks": nextMarks,
+      });
+      setSongs(nextSongs);
+      log(nextHistory);
+      mark(nextMarks);
+      say(
+        `Backup merged: ${added.length} new songs saved. Existing songs kept.`,
+      );
     } catch (e) {
       say(e.message);
     }
@@ -353,6 +379,7 @@ function App() {
               <Find q={query} set={search} text="Search for a song or artist" />
               <button className="primary">Find songs</button>
             </form>
+            <LocalCorpus query={query} open={open} saved={playableSaved} />
             {query.trim() && (
               <section className="homeMatches" aria-label="Playable matches">
                 <h3>Playable matches</h3>
@@ -499,6 +526,12 @@ function App() {
               playable={all}
             >
               {!query.trim() && recommendedSection()}
+              <LocalCorpus
+                query={query}
+                open={open}
+                saved={playableSaved}
+                browse
+              />
               <section
                 className="playableSongs"
                 aria-label="Playable arrangements"
@@ -509,7 +542,7 @@ function App() {
                 {!matches.length && (
                   <p role="status">No playable arrangements match “{query}”.</p>
                 )}
-                {matches.map((s, i) => (
+                {matches.slice(0, visibleSongs).map((s, i) => (
                   <div className="row line" key={identity(s)}>
                     {playableEntry(s, i)}
                     <button onClick={() => setEdit({ ...s })}>
@@ -532,6 +565,13 @@ function App() {
                     )}
                   </div>
                 ))}
+                {matches.length > visibleSongs && (
+                  <button
+                    onClick={() => setVisibleSongs((count) => count + 40)}
+                  >
+                    Show more · {visibleSongs} of {matches.length} shown
+                  </button>
+                )}
               </section>
             </Online>
           </>

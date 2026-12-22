@@ -48,9 +48,11 @@ G/4 D/4 Em/4 C/4
 
 A slash gives the duration in quarter notes. The token `1:3` means fret 3 on high E, `+` joins simultaneous notes and `-/1` is a one-quarter rest. In the rhythm editor, `d` is down, `u` is up, `x` is muted and `-` leaves a slot empty.
 
-For existing music, search by title or artist, paste chords or tab, or import a supported score. A direct score link needs a public HTTPS file whose host allows cross-origin requests. If that fails, download the file and import it from your device.
+For existing music, search by title or artist. Use **Quick import** in the chart search to paste chords, plain tab or a direct score link. The app prepares a playable preview or opens the score importer. The optional local server can retrieve chart results within the app. A direct score link needs a public HTTPS file whose host allows cross-origin requests. If that fails, download the file and import it from your device.
 
 Guitar Pro and MusicXML imports use the first compatible staff. Check repeats, tuning, ornaments and the ending before practising. Keep the original file because editing the chart text resets its attached rhythm and timing map.
+
+Have a folder of song PDFs? The [corpus converter](CORPUS.md) turns compatible pages into private song sketches and creates a review report for the rest. Merge its backup once and search for those songs in the player.
 
 ## Take your practice with you
 

@@ -41,9 +41,59 @@ async function setup(context, appOrigin = origin) {
         },
       });
     }
+    if (url.href === "https://scores.publisher.com/workflow.cho") {
+      return route.fulfill({
+        headers: {
+          "access-control-allow-origin": "*",
+          "content-type": "text/plain",
+        },
+        body: "G C D",
+      });
+    }
     if (url.origin !== appOrigin) return route.abort();
     if (url.pathname === "/library") return route.fulfill({ json: [] });
+    if (url.pathname === "/corpus" || url.pathname === "/corpus-song") {
+      assert.equal(
+        appOrigin,
+        origin,
+        "Hosted app must not query the local corpus",
+      );
+      assert.equal(route.request().headers()["x-strum"], "local");
+      const fixture = {
+        id: "local-fixture",
+        name: "Local corpus study",
+        by: "Original test fixture",
+        text: "G C",
+        speed: 80,
+        unit: 4,
+        meter: 4,
+        quality: "Chord sketch",
+      };
+      if (url.pathname === "/corpus-song")
+        return route.fulfill({ json: fixture });
+      return route.fulfill({
+        json:
+          url.searchParams.get("q") === "Local corpus study"
+            ? { total: 1, songs: [fixture] }
+            : { total: 0, songs: [] },
+      });
+    }
+    if (url.pathname === "/chart") {
+      return route.fulfill({ json: { chords: ["G", "C"], tab: "", capo: 0 } });
+    }
     if (url.pathname === "/search") {
+      if (url.searchParams.get("q") === "Only chart")
+        return route.fulfill({
+          json: [
+            {
+              slug: "original-study",
+              title: "Original study",
+              kind: "chords",
+              version: "1",
+              url: "https://www.chords-and-tabs.net/song/name/original-study",
+            },
+          ],
+        });
       return route.fulfill({
         status: 503,
         json: { error: "Test search unavailable" },
@@ -147,14 +197,14 @@ async function main() {
         buffer: backup,
       });
       await restored
-        .getByText("Backup merged. Existing songs kept.", { exact: true })
+        .getByText(/Backup merged: .*Existing songs kept\./)
         .waitFor();
     };
     await merge();
     await nav(restored, "Songs").click();
     assert.equal(await entries(restored).count(), 2);
     await restored
-      .getByText("Backup merged. Existing songs kept.", { exact: true })
+      .getByText(/Backup merged: .*Existing songs kept\./)
       .waitFor({ state: "hidden" });
     await merge();
     assert.equal(await entries(restored).count(), 2);
@@ -262,6 +312,145 @@ async function main() {
       .waitFor();
     console.log(
       "Apocalypse matches a misspelled local query and a hosted recording",
+    );
+    const quick = await setup(
+      await browser.newContext(),
+      "https://strum.example",
+    );
+    await nav(quick, "Songs").click();
+    await quick.setViewportSize({ width: 320, height: 800 });
+    await quick
+      .getByRole("textbox", { name: "Quick chart import", exact: true })
+      .fill("G D Em C");
+    await button(quick, "Prepare chart").click();
+    await button(quick, "Play now").click();
+    await quick
+      .getByRole("heading", { name: "Imported chart", exact: true })
+      .waitFor();
+    await button(quick, "Menu").click();
+    await nav(quick, "Songs").click();
+    assert.equal(
+      await quick.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+    );
+    console.log(
+      "Mobile quick paste opens a playable practice preview without a server",
+    );
+    await quick
+      .getByRole("textbox", { name: "Quick chart import", exact: true })
+      .fill("https://scores.publisher.com/workflow.cho");
+    await button(quick, "Prepare chart").click();
+    const quickEditor = quick.getByRole("dialog", { name: "Song arrangement" });
+    await quick.waitForFunction(
+      () =>
+        document.querySelector('#editor textarea[aria-label="Chart"]')
+          ?.value === "G C D",
+    );
+    await quickEditor.getByLabel("Tutorial URL").waitFor();
+    assert.equal(
+      await quickEditor.getByLabel("Tutorial URL").inputValue(),
+      "https://scores.publisher.com/workflow.cho",
+    );
+    await button(quick, "Close arrangement").click();
+    console.log(
+      "Direct score link imports in the hosted app and retains its source URL",
+    );
+
+    const lookup = await setup(await browser.newContext());
+    await lookup.getByRole("searchbox").fill("Local corpus study");
+    await lookup
+      .getByRole("region", { name: "Local chart corpus" })
+      .getByRole("button", { name: /Local corpus study/ })
+      .click();
+    await lookup
+      .getByRole("heading", { name: "Local corpus study", exact: true })
+      .waitFor();
+    assert.equal(
+      await lookup.evaluate(
+        () => JSON.parse(localStorage.getItem("sl-songs"))?.length || 0,
+      ),
+      0,
+    );
+    console.log(
+      "Home searches local corpus metadata and opens one chart without bulk import",
+    );
+    await nav(lookup, "Songs").click();
+    await lookup
+      .getByRole("searchbox", { name: "Song or artist" })
+      .fill("Only chart");
+    await button(lookup, "Search online").click();
+    await button(lookup, "Play now").waitFor();
+    await lookup.getByText(/Practice preview · estimated rhythm/).waitFor();
+    console.log(
+      "A single local source result opens a clearly labeled practice preview automatically",
+    );
+    const corpus = await setup(await browser.newContext());
+    const corpusSongs = Array.from({ length: 45 }, (_, i) => ({
+      id: "corpus-" + i,
+      name: "Corpus study " + i,
+      by: "Workflow test",
+      text: "G C",
+      speed: 80,
+      unit: 4,
+      meter: 4,
+    }));
+    const importCorpus = async (songs) => {
+      await button(corpus, "Settings").click();
+      await corpus.locator("#settings input[type=file]").setInputFiles({
+        name: "corpus.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify({ format: "SL2", songs })),
+      });
+    };
+    await importCorpus(corpusSongs);
+    await corpus.getByText(/^Backup merged: 45 new songs saved/).waitFor();
+    await nav(corpus, "Songs").click();
+    const corpusEntries = corpus
+      .getByRole("region", { name: "Playable arrangements" })
+      .locator("button.entry");
+    assert.equal(await corpusEntries.count(), 40);
+    await corpus.getByRole("button", { name: /^Show more/ }).click();
+    assert.equal(
+      await corpusEntries.filter({ hasText: "Corpus study" }).count(),
+      45,
+    );
+    await importCorpus(corpusSongs);
+    await corpus.getByText(/^Backup merged: 0 new songs saved/).waitFor();
+    assert.equal(
+      await corpus.evaluate(
+        () => JSON.parse(localStorage.getItem("sl-songs")).length,
+      ),
+      45,
+    );
+    await corpus.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      let failed = false;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "sl-history" && !failed) {
+          failed = true;
+          throw new DOMException("Full", "QuotaExceededError");
+        }
+        return original.call(this, key, value);
+      };
+    });
+    await importCorpus([
+      { ...corpusSongs[0], id: "must-not-save", name: "Uncommitted study" },
+    ]);
+    await corpus.getByText(/^Backup was not imported:/).waitFor();
+    assert.equal(
+      await corpus.evaluate(
+        () => JSON.parse(localStorage.getItem("sl-songs")).length,
+      ),
+      45,
+    );
+    assert.equal(
+      await corpusEntries.filter({ hasText: "Uncommitted study" }).count(),
+      0,
+    );
+    console.log(
+      "Large backups paginate, merge idempotently and roll back quota failures",
     );
     const mobile = await setup(await browser.newContext());
     await add(mobile, "Am C G D A C F G Em");
