@@ -2526,3 +2526,23 @@ select {
     white-space: nowrap;
   }
 }
+
+.privateLibrary {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.privateLibrary label {
+  display: grid;
+  gap: 4px;
+}
+.privateLibrary input {
+  width: 100%;
+  min-width: 0;
+}
+.privateLibrary p {
+  margin: 0;
+}
+.privateLibrary button {
+  justify-self: start;
+}

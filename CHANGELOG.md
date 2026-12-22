@@ -2,6 +2,12 @@
 
 # What’s new
 
+## 22 December 2026 · Your library on any device
+
+- **Private online library.** Keep the converted library in your own private GitHub repository and connect the online player once with a read-only key. After that your songs load on every visit. The public site still contains none of it.
+
+[Set it up](docs/CORPUS.md#use-it-on-any-device)
+
 ## 22 December 2026 · Hands that play
 
 - **A continuous strum.** The picking hand winds up, strums, follows through and swings back above the strings between strokes. Fast single notes alternate down and up. The pick still crosses each string when you hear it.

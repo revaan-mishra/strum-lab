@@ -37,6 +37,9 @@ import { Online } from "./Search";
 import { rankBySearch, recommendSongs } from "./discovery";
 import {
   Entry,
+  fetchCollection,
+  forgetLibrary,
+  libraryLink,
   applyFilters,
   buildEntries,
   countChoices,
@@ -51,6 +54,7 @@ import {
   slim,
 } from "./collection";
 import { SongFilters } from "./SongFilters";
+import { PrivateLibrary } from "./PrivateLibrary";
 
 import { Studio } from "./Studio";
 
@@ -115,7 +119,23 @@ function App() {
     [filters, setFilters] = state(noFilters);
   effect(() => {
     let live = true;
-    loadCollection().then((list) => live && list.length && setCollection(list));
+    loadCollection().then(async (list) => {
+      if (live && list.length) setCollection(list);
+      const link = libraryLink();
+      if (!live || !link || location.hostname === "127.0.0.1") return;
+      // Show the copy in this browser at once, then pick up any newer upload.
+      try {
+        const latest = await fetchCollection(
+          link.repo,
+          link.key,
+          list.length ? link.tag : "",
+        );
+        if (live && latest) setCollection(latest);
+      } catch (e) {
+        if (live && navigator.onLine)
+          say("Song library was not updated. " + e.message);
+      }
+    });
     return () => {
       live = false;
     };
@@ -319,6 +339,7 @@ function App() {
     try {
       say("Reading the song library…");
       const list = await saveCollection(file);
+      forgetLibrary();
       setCollection(list);
       say(
         `${new Set(list.map((s) => s.group || s.id)).size} songs are ready in this browser.`,
@@ -327,6 +348,15 @@ function App() {
       say(e.message);
     }
   }
+  const connectLibrary = (
+    <PrivateLibrary
+      ready={(list: Song[]) => {
+        setCollection(list);
+        say(`Library ready: ${list.length} parts.`);
+        $("settings").close();
+      }}
+    />
+  );
   const libraryInput = (label: string, cls = "btn") => (
     <label className={cls}>
       <Upload size={16} /> {label}
@@ -736,6 +766,12 @@ function App() {
                     {libraryInput("Add song library")}
                   </div>
                 )}
+                {!collection.length && location.hostname !== "127.0.0.1" && (
+                  <details>
+                    <summary>Connect your online library</summary>
+                    {connectLibrary}
+                  </details>
+                )}
               </section>
               {!query.trim() && recommendedSection()}
             </Online>
@@ -840,6 +876,12 @@ function App() {
             </button>
           )}
         </div>
+        {location.hostname !== "127.0.0.1" && (
+          <details>
+            <summary>Connect your online library</summary>
+            {connectLibrary}
+          </details>
+        )}
         <p>
           Using an earlier version? Export its charts and merge the JSON here.
           Your original studio remains available separately.

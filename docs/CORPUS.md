@@ -2,7 +2,7 @@
 
 # Turn a folder of PDFs into a searchable song library
 
-One command reads every PDF in a folder and writes a single library file. The app searches that library as you type, filters it, and opens any part in Studio. Everything happens on your device: no PDF, page or arrangement is uploaded.
+One command reads every PDF in a folder and writes a single library file. The app searches that library as you type, filters it, and opens any part in Studio. Conversion happens on your device. Nothing is uploaded unless you choose to keep the library in your own private repository.
 
 ## Convert the folder
 
@@ -21,9 +21,26 @@ It reads `~/Downloads/Guitar Tabs Corpus` unless you name another folder, and ta
 
 **On your computer.** Run `python3 server.py --open`. The app finds the library by itself. For another location, set `STRUM_CORPUS` to the full path of the `.json.gz` file.
 
-**In the online player.** Open [Strum Lab](https://revaan-mishra.github.io/strum-lab/), go to **Settings → Choose library** and pick the `.json.gz` file. It is kept in that browser on that device. It is not uploaded, and it is not part of the chart backup. Repeat this once in each browser you use.
+**In the online player.** Open [Strum Lab](https://revaan-mishra.github.io/strum-lab/), go to **Settings → Choose library** and pick the `.json.gz` file. It is kept in that browser on that device. It is not uploaded, and it is not part of the chart backup. To avoid carrying the file to each browser, set up a private repository.
 
-Then search on Home or Songs. Songs also has filters for type, level, tuning and source, each showing how many songs it would leave. A song with several guitars lists each one as its own button.
+### Use it on any device
+
+The website is public and has no login, so the library never goes on it. Keep the library in a **private** GitHub repository that only you can read, and let the player fetch it.
+
+1. Upload the library with the [GitHub CLI](https://cli.github.com). The script stops if the repository is not private. It sends the library only, not the PDFs or the report.
+
+   ```sh
+   python3 scripts/library-upload.py YOUR-NAME/strum-lab-library --create
+   ```
+
+2. Make a [fine-grained access token](https://github.com/settings/personal-access-tokens/new). Under **Repository access** choose **Only select repositories** and pick that one repository. Under **Permissions** add **Contents: Read-only**. Save the token in your password manager.
+3. In the online player open **Songs → Connect your online library**, enter the token and choose **Connect library**.
+
+That is needed once in each browser. From then on your songs are there whenever you open the player, and a new upload arrives on the next visit. The browser remembers the token, so connect only on devices you trust. **Settings → Remove library** clears the songs and the token from a browser. Deleting the token on GitHub stops every browser from fetching again, but not the copies they already hold.
+
+## Find a song
+
+Search on Home or Songs. Songs also has filters for type, level, tuning and source, each showing how many songs it would leave. A song with several guitars lists each one as its own button.
 
 ## What it can read
 

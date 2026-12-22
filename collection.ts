@@ -1,10 +1,11 @@
-import { blobDB } from "./storage";
+import { blobDB, read, write } from "./storage";
 import { normalizeSongText } from "./discovery";
 import type { Song } from "./engine";
 
 // One converted library (thousands of arrangements) kept apart from saved songs.
 // Desktop: the local server hands it over. Website: the reader chooses the file
-// once and it stays in this browser. Both paths end in the same list.
+// or fetches it from their own private GitHub repository, and it stays in this
+// browser. Every path ends in the same list.
 export type Entry = {
   id: string;
   song: Song;
@@ -72,7 +73,90 @@ export async function saveCollection(file: Blob) {
   await navigator.storage?.persist?.().catch(() => false);
   return songs;
 }
-export const removeCollection = () => blobDB(KEY, null);
+
+// The public site has no login, so a private library lives in the reader's own
+// private repository and GitHub decides who may read it. After the first connection
+// this browser remembers the read-only key, so every later visit loads by itself.
+// The key is sent to api.github.com only and is left out of backups.
+type Link = { repo: string; key: string; tag?: string };
+const LINK = "sl-library-link";
+export const libraryLink = (): Link | null => read(LINK, null);
+export const forgetLibrary = () => localStorage.removeItem(LINK);
+// On <owner>.github.io the owner's repository is the likely one.
+export const likelyRepo = () => {
+  const owner = location.hostname.match(/^([\w-]+)\.github\.io$/)?.[1];
+  return owner ? owner + "/strum-lab-library" : "";
+};
+export const LIBRARY_FILE = "Strum-Lab-Library.json.gz";
+// Returns null when the copy in this browser is already the latest.
+export async function fetchCollection(
+  repo: string,
+  key: string,
+  tag = "",
+): Promise<Song[] | null> {
+  const before = localStorage.getItem(LINK);
+  repo = repo
+    .trim()
+    .replace(/^https:\/\/github\.com\//i, "")
+    .replace(/(\.git)?\/*$/, "");
+  key = key.trim();
+  if (!/^[\w-]+\/(?!\.+$)[\w.-]+$/.test(repo))
+    throw Error("Enter the repository as owner/name.");
+  if (!/^[\x21-\x7e]+$/.test(key)) throw Error("Enter your access key.");
+  const get = async (path: string, accept: string, match = "") => {
+    let response: Response;
+    try {
+      response = await fetch("https://api.github.com/repos/" + repo + path, {
+        headers: {
+          Accept: accept,
+          Authorization: "Bearer " + key,
+          ...(match && { "If-None-Match": match }),
+        },
+        cache: "no-store",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      });
+    } catch {
+      throw Error("Could not reach GitHub. Check your connection.");
+    }
+    if (response.status === 401)
+      throw Error("GitHub did not accept this key. It may have expired.");
+    if (response.status === 403 || response.status === 429)
+      throw Error(
+        "GitHub refused the request. Check that the key can read Contents, or try again later.",
+      );
+    if (response.status === 404)
+      throw Error(
+        path
+          ? "This repository has no " +
+              LIBRARY_FILE +
+              ", or the key cannot read Contents."
+          : "Repository not found, or this key has no access to it.",
+      );
+    if (!response.ok && response.status !== 304)
+      throw Error("GitHub is unavailable. Try again later.");
+    return response;
+  };
+  const about = await (await get("", "application/vnd.github+json")).json();
+  if (about.private !== true)
+    throw Error("This repository is public. Make it private first.");
+  const file = await get(
+    "/contents/" + LIBRARY_FILE,
+    "application/vnd.github.raw+json",
+    tag,
+  );
+  if (file.status === 304) return null;
+  const blob = await file.blob();
+  // Removed or replaced while this was downloading: keep the newer choice.
+  if (localStorage.getItem(LINK) !== before) return null;
+  const songs = await saveCollection(blob);
+  write(LINK, { repo, key, tag: file.headers.get("etag") || "" });
+  return songs;
+}
+export const removeCollection = () => {
+  forgetLibrary();
+  return blobDB(KEY, null);
+};
 
 export function kindOf(song: Song): string {
   if (song.kind) return song.kind;

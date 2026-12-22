@@ -41,6 +41,14 @@ const collection = gzipSync(
   }),
 );
 
+const librarySite = "https://player.github.io";
+const libraryKey = "test-key";
+let libraryPrivate = true;
+let libraryTag = '"one"';
+let libraryDownloads = 0;
+let libraryBody = collection;
+const libraryRequests = [];
+
 async function setup(context, appOrigin = origin) {
   await context.route("**/*", async (route) => {
     const url = new URL(route.request().url());
@@ -81,6 +89,38 @@ async function setup(context, appOrigin = origin) {
         },
         body: "G C D",
       });
+    }
+    if (url.origin === "https://api.github.com") {
+      const request = route.request(),
+        headers = {
+          "access-control-allow-origin": "*",
+          "access-control-allow-headers": "authorization,accept,if-none-match",
+          "access-control-expose-headers": "ETag",
+        };
+      if (request.method() === "OPTIONS")
+        return route.fulfill({ status: 204, headers });
+      libraryRequests.push(url.pathname);
+      if (request.headers().authorization !== "Bearer " + libraryKey)
+        return route.fulfill({ status: 401, headers, json: {} });
+      if (url.pathname === "/repos/player/strum-lab-library")
+        return route.fulfill({ headers, json: { private: libraryPrivate } });
+      if (
+        url.pathname ===
+        "/repos/player/strum-lab-library/contents/Strum-Lab-Library.json.gz"
+      ) {
+        if (request.headers()["if-none-match"] === libraryTag)
+          return route.fulfill({ status: 304, headers });
+        libraryDownloads++;
+        return route.fulfill({
+          headers: {
+            ...headers,
+            "content-type": "application/vnd.github.raw+json",
+            etag: libraryTag,
+          },
+          body: libraryBody,
+        });
+      }
+      return route.fulfill({ status: 404, headers, json: {} });
     }
     if (url.origin !== appOrigin) return route.abort();
     if (url.pathname === "/library") return route.fulfill({ json: [] });
@@ -433,6 +473,123 @@ async function main() {
     await lookup.getByText(/Practice preview · estimated rhythm/).waitFor();
     console.log(
       "A single local source result opens a clearly labeled practice preview automatically",
+    );
+    const online = await setup(await browser.newContext(), librarySite);
+    online.on("pageerror", (error) => errors.push(error.message));
+    const form = online
+      .getByRole("region", { name: "Playable arrangements" })
+      .getByRole("form", { name: "Your online library" });
+    const connect = async (repo, key) => {
+      await form.getByLabel("Repository", { exact: true }).fill(repo);
+      await form.getByLabel("Read-only access key").fill(key);
+      await button(form, "Connect library").click();
+    };
+    const shelfCount = async (count) => {
+      await nav(online, "Songs").click();
+      const where = online.getByLabel("Where", { exact: true });
+      if (!count) {
+        await where.locator('option[value="Collection"]:disabled').waitFor({
+          state: "attached",
+        });
+        return;
+      }
+      await where.selectOption("Collection");
+      await online
+        .getByRole("heading", { name: `Playable arrangements ${count}` })
+        .waitFor();
+    };
+    const own = "player/strum-lab-library";
+    await shelfCount(0);
+    assert.deepEqual(libraryRequests, []);
+    await online
+      .getByRole("region", { name: "Playable arrangements" })
+      .getByText("Connect your online library")
+      .click();
+    assert.equal(
+      await form.getByLabel("Repository", { exact: true }).inputValue(),
+      own,
+    );
+    await connect("not a repo", libraryKey);
+    await form.getByText("Enter the repository as owner/name.").waitFor();
+    assert.deepEqual(libraryRequests, []);
+    await connect(own, "wrong-key");
+    await form.getByText(/^GitHub did not accept this key/).waitFor();
+    await connect("player/missing", libraryKey);
+    await form.getByText(/^Repository not found/).waitFor();
+    libraryPrivate = false;
+    await connect(own, libraryKey);
+    await form.getByText(/^This repository is public/).waitFor();
+    assert.equal(libraryDownloads, 0);
+    assert.equal(
+      await online.evaluate(() => localStorage.getItem("sl-library-link")),
+      null,
+    );
+    await online.setViewportSize({ width: 320, height: 800 });
+    assert.equal(
+      await online.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 1,
+      ),
+      true,
+    );
+    await online.setViewportSize({ width: 1280, height: 800 });
+    libraryPrivate = true;
+    await connect("https://github.com/" + own, libraryKey);
+    await online.getByText("Library ready: 3 parts.").waitFor();
+    await shelfCount(2);
+    // Later visits need no step at all, and an unchanged library is not sent again.
+    const checked = online.waitForResponse((r) => r.status() === 304);
+    await online.reload();
+    await checked;
+    await shelfCount(2);
+    assert.equal(libraryDownloads, 1);
+    // A new upload arrives by itself.
+    libraryTag = '"two"';
+    libraryBody = gzipSync(
+      JSON.stringify({ format: "SL2", songs: [part("Newer shelf study")] }),
+    );
+    await online.reload();
+    await shelfCount(1);
+    assert.equal(libraryDownloads, 2);
+    // A cleared copy is fetched again even though the upload has not changed.
+    await online.evaluate(
+      () =>
+        new Promise((done, fail) => {
+          const r = indexedDB.open("StrumLab2", 1);
+          r.onsuccess = () => {
+            const t = r.result.transaction("media", "readwrite");
+            t.objectStore("media").delete("collection");
+            t.oncomplete = () => {
+              r.result.close();
+              done();
+            };
+            t.onerror = fail;
+          };
+        }),
+    );
+    await online.reload();
+    await shelfCount(1);
+    assert.equal(libraryDownloads, 3);
+    // Removing the library also forgets the key.
+    online.once("dialog", (dialog) => dialog.accept());
+    await button(online, "Settings").click();
+    await button(online, "Remove library").click();
+    await button(online, "Close settings").click();
+    await online
+      .getByRole("heading", { name: "Playable arrangements 0" })
+      .waitFor();
+    assert.equal(
+      await online.evaluate(
+        (key) => JSON.stringify({ ...localStorage }).includes(key),
+        libraryKey,
+      ),
+      false,
+    );
+    const requests = libraryRequests.length;
+    await online.reload();
+    await shelfCount(0);
+    assert.equal(libraryRequests.length, requests);
+    console.log(
+      "A private library connects once, then loads and updates by itself until removed",
     );
     const corpus = await setup(await browser.newContext());
     const corpusSongs = Array.from({ length: 45 }, (_, i) => ({
