@@ -9,10 +9,10 @@ class HandRig {
 
     // The picking hand is framed from slightly above and beside the player: the
     // forearm, wrist, hand, pick and sound hole all stay in view.
-    this.cam = new T.OrthographicCamera(-3.7, 3.7, 3.7, -3.7, 0.1, 70);
-    this.cam.position.set(23.0, 10.5, 9.5);
+    this.cam = new T.OrthographicCamera(-5.1, 5.1, 5.1, -5.1, 0.1, 70);
+    this.cam.position.set(18.5, 10.5, 8);
     this.cam.up.set(0, 0, -1);
-    this.cam.lookAt(25.1, 0.7, 1.4);
+    this.cam.lookAt(25.6, 0.7, 0.7);
     this.right = new T.Group();
     scene.add(this.right);
     this.player = new GuitarMotion.Player(this.root, this.right);
@@ -113,6 +113,7 @@ class HandRig {
           0,
         );
     }
+    this.wires = [];
     const inlay = make(
       new T.CylinderGeometry(1.85, 1.85, 0.08, 96),
       0x110905,
@@ -181,7 +182,7 @@ class HandRig {
       const s = make(
         new T.TubeGeometry(
           new T.LineCurve3(string[0], string[1]),
-          1,
+          90,
           gauge,
           10,
         ),
@@ -204,6 +205,7 @@ class HandRig {
       s.material.metalness = 0.39;
       s.castShadow = true;
       s.name = "wire" + i;
+      this.wires.push(this.wire(s, gauge));
     }
     const guard = new T.Shape();
     guard.moveTo(21, -2.7);
@@ -322,6 +324,65 @@ class HandRig {
       s.quaternion.setFromUnitVectors(v3(0, 1, 0), d.normalize());
     }
   }
+  // A sounding string swings between the fret and the bridge, too fast to follow,
+  // and a bent string is carried sideways by the finger.
+  wire(mesh, gauge) {
+    const T = THREE,
+      state = {
+        swing: { value: new T.Vector2() },
+        stop: { value: 0 },
+        push: { value: 0 },
+      };
+    mesh.material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, state);
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nuniform vec2 swing;uniform float stop;uniform float push;",
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+          float along=clamp((position.x-stop)/(30.0-stop),0.0,1.0);
+          transformed.zy+=swing*sin(3.14159*along);
+          transformed.z+=push*(position.x<stop?position.x/max(stop,.01):1.0-along);`,
+        );
+    };
+    mesh.material.customProgramCacheKey = () => "wire";
+    return { ...state, gauge, struck: -Infinity, power: 0 };
+  }
+  ring(neck) {
+    const clock = performance.now();
+    if (neck.strokeTime && neck.hitRange && this.heard !== neck.strokeTime) {
+      // The stroke time is recomputed each frame, so allow for rounding.
+      if (!(Math.abs(neck.strokeTime - this.heard) < 12)) {
+        const [first] = neck.hitRange;
+        for (const s of neck.hitStrings || []) {
+          const w = this.wires[s];
+          w.struck =
+            neck.strokeTime +
+            Math.abs(s - first) * (neck.strikeSpacing || 0) * 1000;
+          w.power = neck.dir === "x" ? 0.25 : 1;
+        }
+      }
+      this.heard = neck.strokeTime;
+    }
+    this.wires.forEach((w, s) => {
+      const note = neck.last?.notes.find((n) => n.s === s);
+      w.stop.value = note?.f ? neck.x(note.f) : 0;
+      const age = (clock - w.struck) / 1000;
+      const size =
+        neck.still || !neck.strokeTime || age < 0 || age > 2.5
+          ? 0
+          : w.power * (0.03 + w.gauge) * Math.exp(-age * (1.7 + 0.35 * s));
+      const phase = age * (151 + 23 * s);
+      w.swing.value.set(size * Math.sin(phase), 0.5 * size * Math.cos(phase));
+      w.push.value =
+        note?.f && neck.last.notes.length === 1 && !neck.still
+          ? this.player.push || 0
+          : 0;
+    });
+  }
   pose(neck, e) {
     this.player.prepare(neck, e);
     this.started = performance.now();
@@ -335,8 +396,11 @@ class HandRig {
       neck.still || !this.player.now
         ? 1
         : (performance.now() - this.started) / this.duration;
-    this.player.move(neck.still ? 1 : (this.phase ?? time));
-    this.player.strike(neck, neck.strokeTime ? age : 1);
+    this.ring(neck);
+    const life = this.player.live(neck, performance.now());
+    this.player.move(neck.still ? 1 : (this.phase ?? time), life);
+    if (neck.strokeTime && !neck.still) this.player.strike(neck, age);
+    else this.player.ready(neck, neck.still ? undefined : neck.countIn);
   }
   draw(neck, w, h) {
     if (!neck.hands || neck.full) return;
@@ -625,6 +689,20 @@ class LiveNeck {
       this.dirty = true;
       this.render();
     };
+    // Everything a hand comes close to is darkened by it.
+    {
+      const seen = new Set();
+      scene.traverse((o) => {
+        const m = o.isMesh && !o.isSkinnedMesh && o.material;
+        if (!m?.isMeshStandardMaterial || seen.has(m)) return;
+        if (/^wire/.test(o.name) || this.rig.right.getObjectById(o.id)) return;
+        if (this.rig.root.getObjectById(o.id)) return;
+        seen.add(m);
+        o.updateWorldMatrix(true, false);
+        const box = new T.Box3().setFromObject(o);
+        GuitarMotion.shadeNear(m, box.max.x > 20.6 ? 1 : 0);
+      });
+    }
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = T.PCFSoftShadowMap;
@@ -723,10 +801,19 @@ class LiveNeck {
       this.full,
       this.zoom,
       this.hands,
+      this.viewL.toFixed(2),
+      this.viewR.toFixed(2),
     ].join("/");
-    if (stamp === this.cueStamp && this.cueEvent === this.last) return;
+    if (
+      stamp === this.cueStamp &&
+      this.cueEvent === this.last &&
+      this.cueGoal === this.goal
+    )
+      return;
     this.cueStamp = stamp;
     this.cueEvent = this.last;
+    this.cueGoal = this.goal;
+    this.rings = [];
     svg.replaceChildren();
     const add = (tag, attrs, text) => {
       const el = document.createElementNS(svg.namespaceURI, tag);
@@ -737,50 +824,131 @@ class LiveNeck {
     };
     const right =
       w - (this.hands && !this.full ? Math.min(h * 0.91, w * 0.248) + 16 : 0);
-    const guide = GuitarMotion.guide(this.last);
-    const points = this.last.notes
-      .map((n) => {
+    const size = this.full ? 4 : w < 600 ? 7.5 : 11;
+    const place = (event) => {
+      const guide = GuitarMotion.guide(event);
+      return event.notes.map((n) => {
         const p = v3(
-          n.f ? GuitarMotion.fretX(this, this.last, n) : this.left - 0.24,
+          n.f ? GuitarMotion.fretX(this, event, n) : this.viewL - 0.24,
           0.165,
           this.z(n.s),
         ).project(cam);
+        const x = ((1 + p.x) * w) / 2,
+          y = ((1 - p.y) * h) / 2;
         return {
+          key: n.s + ":" + n.f,
           s: n.s,
-          x: ((1 + p.x) * w) / 2,
-          y: ((1 - p.y) * h) / 2,
-          ...guide[n.s],
+          x,
+          y,
+          finger: guide[n.s].finger,
           open: n.f === 0,
+          side: x <= 6 ? -1 : x >= right - 6 ? 1 : 0,
+          seen: x > 6 && x < right - 6 && y > 6 && y < h - 6,
         };
-      })
-      .filter((p) => p.x > 6 && p.x < right - 6 && p.y > 6 && p.y < h - 6)
-      .sort((a, b) => a.x - b.x || a.y - b.y);
-    if (!points.length) return;
-    for (const p of points) {
-      const color = "#ffd398";
-      const r = this.full ? 3 : w < 600 ? 5 : 6;
+      });
+    };
+    const label = (p, fill) =>
+      p.finger &&
+      !this.full &&
+      add(
+        "text",
+        {
+          x: p.x,
+          y: p.y + 0.5,
+          "text-anchor": "middle",
+          "dominant-baseline": "central",
+          "font-size": w < 600 ? 10 : 14,
+          fill,
+          "font-weight": 700,
+        },
+        String(p.finger),
+      );
+    const now = place(this.last),
+      next = this.goal ? place(this.goal) : [];
+    const used = new Set([...now, ...next].map((p) => p.key));
+    // One code, shared with the score below: solid gold is now, a green ring is next.
+    for (const event of this.phrase || [])
+      for (const p of place(event)) {
+        if (!p.seen || p.open || used.has(p.key)) continue;
+        used.add(p.key);
+        add("circle", {
+          cx: p.x,
+          cy: p.y,
+          r: size * 0.42,
+          fill: "#f3e6cf",
+          opacity: 0.42,
+        });
+      }
+    const held = new Set(now.map((p) => p.key));
+    for (const p of next) {
+      // Open strings need no finger, so they are only marked when nothing else is.
+      if (!p.seen || (p.open && next.length > 1)) continue;
+      const stays = held.has(p.key);
       add("circle", {
         cx: p.x,
         cy: p.y,
-        r: p.open ? 4 : r,
-        fill: p.open ? "#10130e" : color,
-        stroke: p.open ? color : "#302018",
-        "stroke-width": 1.2,
+        r: stays ? size + 4 : p.open ? size * 0.6 : size - 1,
+        fill: stays ? "none" : "#10251ad0",
+        stroke: "#7ee2b1",
+        "stroke-width": this.full ? 1.5 : 2.5,
+        class: "nextCue",
       });
-      if (p.finger && !this.full)
-        add(
-          "text",
-          {
-            x: p.x,
-            y: p.y + 0.5,
-            "text-anchor": "middle",
-            "dominant-baseline": "central",
-            "font-size": w < 600 ? 8 : 9,
-            fill: "#201810",
-            "font-weight": "bold",
-          },
-          String(p.finger),
-        );
+      if (!stays) label(p, "#b9f7d8");
+      this.rings.push(
+        add("circle", {
+          cx: p.x,
+          cy: p.y,
+          r: size * 3,
+          fill: "none",
+          stroke: "#7ee2b1",
+          "stroke-width": 2,
+          opacity: 0,
+        }),
+      );
+    }
+    const away = next.filter((p) => p.side && !p.open);
+    if (away.length && !next.some((p) => p.seen && !p.open) && !this.full) {
+      // The next notes are outside the picture: point the way.
+      const side = away[0].side,
+        x = side < 0 ? 20 : right - 20;
+      add("path", {
+        d: `M${x - side * 6} ${h / 2 - 12}l${side * 12} 12l${-side * 12} 12`,
+        fill: "none",
+        stroke: "#7ee2b1",
+        "stroke-width": 4,
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+      });
+    }
+    for (const p of now) {
+      if (!p.seen) continue;
+      add("circle", {
+        cx: p.x,
+        cy: p.y,
+        r: p.open ? size * 0.55 : size,
+        fill: p.open ? "#10130e" : "#ffc45e",
+        stroke: p.open ? "#ffc45e" : "#2b1b0c",
+        "stroke-width": p.open ? 2.2 : 1.4,
+        class: "nowCue",
+      });
+      if (!p.open) label(p, "#201204");
+    }
+    this.approach(this.near || 0, true);
+  }
+  // What to outline: the next change, and the notes of this bar as faint dots.
+  aim(goal, phrase) {
+    this.goal = goal;
+    this.phrase = phrase;
+    this.near = 0;
+  }
+  approach(amount, force = false) {
+    const near = Math.max(0, Math.min(1, amount));
+    if (near === this.near && !force) return;
+    this.near = near;
+    const size = this.full ? 4 : this.w < 600 ? 7.5 : 11;
+    for (const ring of this.rings || []) {
+      ring.setAttribute("r", (size * (3 - 2 * near)).toFixed(1));
+      ring.setAttribute("opacity", near ? (0.25 + 0.75 * near).toFixed(2) : 0);
     }
   }
   set(event, next, defer = false) {
@@ -789,8 +957,11 @@ class LiveNeck {
     const ns = event.notes.filter((n) => n.f > 0).map((n) => n.f);
     let end = Math.max(...ns, 0),
       start = Math.min(...ns, 24);
-    this.start = end <= 6 ? 0 : Math.max(0, Math.min(start - 2, end - 5));
-    this.end = Math.min(24, Math.max(this.start + 6, end + 1));
+    if (event.frame) [this.start, this.end] = event.frame;
+    else {
+      this.start = end <= 6 ? 0 : Math.max(0, Math.min(start - 2, end - 5));
+      this.end = Math.min(24, Math.max(this.start + 6, end + 1));
+    }
     this.extension.visible = this.end > 20;
     this.left = this.x(this.start);
     this.right = this.x(this.end);
@@ -828,26 +999,47 @@ class LiveNeck {
       age,
       (performance.now() - (this.strokeTime || this.startTime)) / 1000,
     );
-    if (!this.dirty && moving > 0.6) return;
+    if (!this.dirty && moving > 1.1) return;
     this.dirty = false;
     if (this.w !== w || this.h !== h) {
       this.w = w;
       this.h = h;
       this.renderer.setSize(w, h, false);
     }
+    // Glide between hand positions instead of cutting.
+    const clock = performance.now(),
+      step = Math.min(0.1, (clock - (this.glideTime || 0)) / 1000);
+    this.glideTime = clock;
+    const ease =
+      this.still || this.viewL === undefined ? 1 : 1 - Math.exp(-step / 0.13);
+    this.viewL =
+      this.viewL === undefined
+        ? this.left
+        : this.viewL + (this.left - this.viewL) * ease;
+    this.viewR =
+      this.viewR === undefined
+        ? this.right
+        : this.viewR + (this.right - this.viewR) * ease;
+    const gliding =
+      Math.abs(this.left - this.viewL) + Math.abs(this.right - this.viewR) >
+      0.02;
+    if (!gliding) {
+      this.viewL = this.left;
+      this.viewR = this.right;
+    }
     const cam = this.cam,
       ratio = w / h,
       dist =
         (Math.max(
           6.5,
-          (this.right - this.left + (this.hands ? 5.7 : 3.25)) / ratio,
+          (this.viewR - this.viewL + (this.hands ? 5.7 : 3.25)) / ratio,
         ) *
           1.866) /
         this.zoom;
     cam.aspect = ratio;
     cam.updateProjectionMatrix();
     const mid =
-      (this.left + this.right) / 2 -
+      (this.viewL + this.viewR) / 2 -
       0.38 +
       (this.hands ? (this.front ? -1.46 : 1.46) : 0);
     cam.position.set(
@@ -912,13 +1104,17 @@ class LiveNeck {
         ? 1
         : (performance.now() - (this.strokeTime || this.startTime)) / 1000,
     );
-    this.renderer.shadowMap.needsUpdate =
-      !this.shadowFrame || performance.now() - this.shadowFrame > 72;
-    if (this.renderer.shadowMap.needsUpdate)
-      this.shadowFrame = performance.now();
+    // Shadows move with the fingers that cast them, on every frame.
+    this.renderer.shadowMap.needsUpdate = true;
     this.renderer.render(this.scene, cam);
     this.rig.draw(this, w, h);
-    if (!this.still && !this.transport && moving < 0.405 && !this.raf)
+    if (gliding) this.dirty = true;
+    if (
+      !this.still &&
+      !this.transport &&
+      (moving < 1.05 || gliding) &&
+      !this.raf
+    )
       this.raf = requestAnimationFrame(() => {
         this.raf = 0;
         this.render();

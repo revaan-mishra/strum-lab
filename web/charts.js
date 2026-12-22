@@ -92,13 +92,16 @@ const Songs = (() => {
   const folk = "Traditional · melody",
     original = "Strum Lab · original";
   function greensleeves() {
+    // Verse and refrain, played twice.
+    const again = (all) =>
+      all.map(([name, line]) => [name + " · second time", line]);
     // Each line covers four bars. Durations count quarter notes in 6/8.
     const phrases = [
       ["Opening", "Am/1.5 C/1.5 G/1.5 Em/1.5 F/3 Am/1.5 E/1 -/0.5"],
       ["Answer", "Am/1.5 C/1.5 G/1.5 Em/1.5 F/1.5 E/1.5 Am/2.5 -/0.5"],
       ["High strain", "C/3 G/1.5 Em/1.5 Am/1.5 F/1.5 E/3"],
       ["Final cadence", "C/3 G/1.5 Em/1.5 F/1.5 E/1.5 Am/3"],
-    ];
+    ].flatMap((line, i, all) => (i < 3 ? [line] : [line, ...again(all)]));
     const text = phrases
       .map(([section, line]) => "[" + section + "]\n" + line)
       .join("\n");
@@ -135,58 +138,130 @@ const Songs = (() => {
       parts,
     };
   }
+  // Full traditional songs. Four or three quarter-note beats fill each bar.
+  const ode = {
+    main: "1:0 1:0 1:1 1:3 | 1:3 1:1 1:0 2:3 | 2:1 2:1 2:3 1:0 | 1:0/1.5 2:3/0.5 2:3/2",
+    close:
+      "1:0 1:0 1:1 1:3 | 1:3 1:1 1:0 2:3 | 2:1 2:1 2:3 1:0 | 2:3/1.5 2:1/0.5 2:1/2",
+    middle:
+      "2:3 2:3 1:0 2:1 | 2:3 1:0/0.5 1:1/0.5 1:0 2:1 | 2:3 1:0/0.5 1:1/0.5 1:0 2:3 | 2:1 2:3 3:0/2",
+  };
+  const rising = "Am C D F | Am C E E | Am C D F | Am E Am E";
+  const grace = "G G C G | G G D D | G G C G | Em D G G";
+  const blues = "A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7";
+  const jacques = [
+    "2:1 2:3 1:0 2:1 | 2:1 2:3 1:0 2:1",
+    "1:0 1:1 1:3/2 | 1:0 1:1 1:3/2",
+    "1:3/0.5 1:5/0.5 1:3/0.5 1:1/0.5 1:0 2:1 | 1:3/0.5 1:5/0.5 1:3/0.5 1:1/0.5 1:0 2:1",
+    "2:1 3:0 2:1/2 | 2:1 3:0 2:1/2",
+  ];
+  const round = (names) =>
+    jacques.map((line, i) => `[${names[i]}]\n${line}`).join("\n");
+  const star = {
+    a: "2:1 2:1 1:3 1:3 | 1:5 1:5 1:3/2 | 1:1 1:1 1:0 1:0 | 2:3 2:3 2:1/2",
+    b: "1:3 1:3 1:1 1:1 | 1:0 1:0 2:3/2 | 1:3 1:3 1:1 1:1 | 1:0 1:0 2:3/2",
+  };
+  const graceMelody = [
+    "3:0/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 3:0/2 4:2 | 4:0/2 4:0",
+    "3:0/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 2:3/4 | -/1 2:0",
+    "2:3/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 3:0/2 4:2 | 4:0/2 4:0",
+  ];
+  const graceEnd = (last) =>
+    `3:0/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 3:0/4 ${last}`;
+  const graceVerse = (n, last) =>
+    `[Verse ${n}, line 1]\n${n === 1 ? "4:0 | " : ""}${graceMelody[0]}\n[Line 2]\n${graceMelody[1]}\n[Line 3]\n${graceMelody[2]}\n[Line 4]\n${graceEnd(last)}`;
+  const saints = (n, last) => `[Chorus ${n}]
+${n === 1 ? "" : "- "}2:1 1:0 1:1 | 1:3/4 | - 2:1 1:0 1:1 | 1:3/4
+- 2:1 1:0 1:1 | 1:3/2 1:0/2 | 2:1/2 1:0/2 | 2:3/4
+[Middle ${n}]
+- 1:0 1:0 2:3 | 2:1/3 2:1 | 1:0/2 1:3 1:3 | 1:3 1:1/3
+[Ending ${n}]
+-/2 1:0 1:1 | 1:3/2 1:0/2 | 2:1/2 2:3/2 | 2:1/${last}`;
+  const riff = {
+    e: "6:0 6:3 5:0 5:2 4:0 5:2 5:0 6:3",
+    turn: "6:0 6:3 5:0 5:2 4:0 4:2 4:0 5:2",
+    a: "5:0 5:3 4:0 4:2 3:0 4:2 4:0 5:3",
+    b: "5:2 5:2 4:4 4:4 5:0 5:0 4:2 4:2",
+    stop: "6:0/1 -/1 6:0/1 -/1",
+  };
   const built = [
     {
       name: "Ode to Joy",
       by: "Beethoven · melody",
       speed: 84,
-      text: "1:0 1:0 1:1 1:3 1:3 1:1 1:0 2:3 2:1 2:1 2:3 1:0 1:0/1.5 2:3/0.5 2:3/2 1:0 1:0 1:1 1:3 1:3 1:1 1:0 2:3 2:1 2:1 2:3 1:0 2:3/1.5 2:1/0.5 2:1/2",
+      text: `[First phrase]\n${ode.main}\n[Answer]\n${ode.close}\n[Middle]\n${ode.middle}\n[Return]\n${ode.close}\n[Middle again]\n${ode.middle}\n[Ending]\n${ode.close}`,
     },
     {
       name: "House of the Rising Sun",
       by: "Traditional · chord study",
       speed: 92,
-      text: "Am C D F Am C E E Am C D F Am E Am E",
+      text: rising,
       unit: 3,
     },
     {
       name: "Amazing Grace",
       by: "Traditional · chord study",
       speed: 78,
-      text: "G G C G G G D D G G C G Em D G G",
+      text: `[Verse 1]\n${grace}\n[Verse 2]\n${grace}\n[Verse 3]\n${grace}`,
       unit: 3,
     },
     {
       name: "Twinkle, Twinkle, Little Star",
       by: folk,
       speed: 82,
-      text: "2:1 2:1 1:3 1:3 1:5 1:5 1:3/2 1:1 1:1 1:0 1:0 2:3 2:3 2:1/2 1:3 1:3 1:1 1:1 1:0 1:0 2:3/2 1:3 1:3 1:1 1:1 1:0 1:0 2:3/2 2:1 2:1 1:3 1:3 1:5 1:5 1:3/2 1:1 1:1 1:0 1:0 2:3 2:3 2:1/2",
+      text: `[Verse 1]\n${star.a}\n[Middle]\n${star.b}\n[Return]\n${star.a}\n[Verse 2]\n${star.a}\n[Middle 2]\n${star.b}\n[Ending]\n${star.a}`,
     },
     {
       name: "Frère Jacques",
       by: folk,
       speed: 92,
-      text: "2:1 2:3 1:0 2:1 2:1 2:3 1:0 2:1 1:0 1:1 1:3/2 1:0 1:1 1:3/2 1:3/0.5 1:5/0.5 1:3/0.5 1:1/0.5 1:0 2:1 1:3/0.5 1:5/0.5 1:3/0.5 1:1/0.5 1:0 2:1 2:1 3:0 2:1/2 2:1 3:0 2:1/2",
+      text: `${round(["Frère Jacques", "Dormez-vous", "Sonnez les matines", "Din, dan, don"])}\n${round(["Second time", "Dormez-vous 2", "Sonnez les matines 2", "Ending"])}`,
     },
     {
       name: "After the Rain",
       by: original + " · chords",
       speed: 72,
-      text: "Em7 Cadd9 G Dsus4 Em7 Cadd9 G D",
+      text: `[Intro]
+Em7 Cadd9 G Dsus4
+[Verse 1]
+Em7 Cadd9 G Dsus4 Em7 Cadd9 G D
+[Chorus]
+C G D Em C G D D
+[Verse 2]
+Em7 Cadd9 G Dsus4 Em7 Cadd9 G D
+[Chorus 2]
+C G D Em C G D D
+[Bridge]
+Am7 C G D Am7 C Dsus4 D
+[Last chorus]
+C G D Em C G D D
+[Outro]
+Em7 Cadd9 G Dsus4 Em7 Cadd9 G/4`,
       unit: 2,
     },
     {
       name: "Westbound",
       by: original + " · riff",
       speed: 96,
-      text: "6:0 6:3 5:0 5:2 4:0 5:2 5:0 6:3 6:0 6:3 5:0 5:2 4:0 4:2 4:0 5:2",
+      text: `[Main riff]
+${riff.e}\n${riff.turn}\n${riff.e}\n${riff.turn}
+[Up a string]
+${riff.a}\n${riff.a}\n${riff.e}\n${riff.turn}
+[Climb]
+${riff.b}\n${riff.b}\n${riff.e}\n${riff.stop}
+[Main riff again]
+${riff.e}\n${riff.turn}\n${riff.e}\n${riff.turn}
+[Up a string again]
+${riff.a}\n${riff.a}\n${riff.e}\n${riff.turn}
+[Ending]
+${riff.b}\n${riff.e}\n${riff.turn}\n6:0/4`,
       unit: 0.5,
     },
     {
       name: "Twelve-bar blues in A",
       by: "Blues · chord changes",
       speed: 100,
-      text: "A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7",
+      text: `[First chorus]\n${blues}\n[Second chorus]\n${blues}\n[Last chorus]\nA7 D7 A7 A7 D7 D7 A7 A7 E7 D7 A7 A7`,
       unit: 4,
     },
     {
@@ -197,14 +272,7 @@ const Songs = (() => {
       meter: 3,
       pickup: 960,
       unit: 1,
-      text: `[Pickup and opening]
-4:0 | 3:0/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 3:0/2 4:2 | 4:0/2 4:0
-[Answer]
-3:0/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 2:3/4 | -/1 2:0
-[High phrase]
-2:3/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 3:0/2 4:2 | 4:0/2 4:0
-[Ending]
-3:0/2 2:0/0.5 3:0/0.5 | 2:0/2 3:2 | 3:0/4 -/1`,
+      text: `${graceVerse(1, "-/1 4:0")}\n${graceVerse(2, "-/1")}`,
     },
     greensleeves(),
     {
@@ -215,26 +283,36 @@ const Songs = (() => {
       meter: 4,
       pickup: 2880,
       unit: 1,
-      text: `[Pickup and call]
-2:1 1:0 1:1 | 1:3/4 | - 2:1 1:0 1:1 | 1:3/4
-[Answer]
-- 2:1 1:0 1:1 | 1:3/2 1:0/2 | 2:1/2 1:0/2 | 2:3/4
-[Middle phrase]
-- 1:0 1:0 2:3 | 2:1/4 | 1:0/2 1:3/2 | 1:3 1:1/3
-[Ending]
--/2 1:0 1:1 | 1:3/2 1:0/2 | 2:1/2 2:3/2 | 2:1/4`,
+      text: `${saints(1, 4)}\n${saints(2, 4)}`,
     },
     {
       name: "Apocalypse",
       by: "Cigarettes After Sex · chord loop with suggested rhythm",
       quality: "Chord sketch",
-      tip: "Practise the C → Am → Em → G6 loop with capo 5. The suggested strumming is for practice.",
+      tip: "The song keeps the C → Am → Em → G6 loop going from start to end, with capo 5. The strumming is a suggestion.",
       capo: 5,
       speed: 80,
       meter: 4,
       unit: 1,
-      text: "[Chord loop]\nC/4 Am/4 Em/4 G6/4",
-      patterns: ["d-du-udu", "d-du-udu", "d-du-udu", "d-du-udu"],
+      text: [
+        "Loop 1 · one strum each",
+        "Loop 2 · full strum",
+        "Loop 3",
+        "Loop 4",
+        "Loop 5 · lighter",
+        "Loop 6",
+        "Loop 7",
+        "Loop 8 · one strum each",
+      ]
+        .map((name) => `[${name}]\nC/4 Am/4 Em/4 G6/4`)
+        .join("\n"),
+      patterns: Array.from({ length: 32 }, (_, i) =>
+        i < 4 || i > 27
+          ? "d-------"
+          : i > 15 && i < 20
+            ? "d---d---"
+            : "d-du-udu",
+      ),
     },
   ];
   function estimate(x, rate, kind) {

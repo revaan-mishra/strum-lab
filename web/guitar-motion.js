@@ -98,6 +98,64 @@ const GuitarMotion = (() => {
     })();
   const inverseBind = bind.map((matrix) => matrix.clone().invert());
 
+  // One player: both hands share this size, wrist joint, forearm length and shirt.
+  const FOREARM = 12;
+  const WRIST = V(-0.02, -0.34, -0.25);
+  const forearmBone = bind.length;
+  const forearmBind = M().setPosition(WRIST);
+  // The wrist bends in the skin itself: the scan's forearm follows its own bone.
+  const armWeights = weights.map(([ids, share], index) => {
+    const bend = smooth((0.75 - Workshop.v[index][2]) / 1.9);
+    const slot = ids.indexOf(0);
+    if (!bend || slot < 0) return [ids, share];
+    const list = ids
+      .map((id, i) => [id, share[i] * (id ? 1 - bend : 1 - bend)])
+      .concat([[forearmBone, bend]])
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4);
+    while (list.length < 4) list.push([0, 0]);
+    const sum = list.reduce((total, [, w]) => total + w, 0);
+    return [list.map(([id]) => id), list.map(([, w]) => w / sum)];
+  });
+  const rests = [...bind, forearmBind];
+
+  // The scanner could not see between the fingers and left torn geometry there.
+  // Relax only the skin that two fingers share, along the surface.
+  const { skin, webbing } = (() => {
+    const near = Workshop.v.map(() => new Set());
+    for (let i = 0; i < Workshop.f.length; i += 3)
+      for (let j = 0; j < 3; j++) {
+        const a = Workshop.f[i + j],
+          b = Workshop.f[i + ((j + 1) % 3)];
+        near[a].add(b);
+        near[b].add(a);
+      }
+    let web = weights.map(([bones, share], id) => {
+      const parts = [0, 0, 0, 0, 0];
+      bones.forEach((bone, i) => {
+        if (bone) parts[Math.floor((bone - 1) / 3)] += share[i];
+      });
+      const [, second] = parts.sort((a, b) => b - a);
+      return Workshop.v[id][2] > 2.4 ? smooth(second / 0.12) : 0;
+    });
+    for (let n = 0; n < 2; n++)
+      web = web.map((v, i) => {
+        let sum = 0;
+        for (const j of near[i]) sum += web[j];
+        return Math.max(v, near[i].size ? (0.8 * sum) / near[i].size : 0);
+      });
+    let points = Workshop.v.map(([x, y, z]) => [x, y, z]);
+    for (let n = 0; n < 14; n++)
+      points = points.map((p, i) => {
+        if (web[i] < 0.02 || !near[i].size) return p;
+        const mean = [0, 0, 0];
+        for (const j of near[i])
+          for (let k = 0; k < 3; k++) mean[k] += points[j][k] / near[i].size;
+        return p.map((v, k) => v + 0.6 * web[i] * (mean[k] - v));
+      });
+    return { skin: points, webbing: web };
+  })();
+
   // Use the scan's distal triangles as the contact patch. Each vertex uses the
   // same inverse bind transform and weights as the rendered skin.
   function padSurfaces(geometry) {
@@ -174,7 +232,103 @@ const GuitarMotion = (() => {
     return clamp(height - bottom, -0.054, 0.054);
   }
 
-  let complexion, relief, rough;
+  let complexion, relief;
+  // The scan is stored as separate patches. Colour is carried past the border of
+  // every patch so no seam shows, and creases and pores become a height map.
+  function paintSkin(scan) {
+    const w = Math.min(2048, scan.width),
+      h = Math.round((scan.height * w) / scan.width);
+    const sheet = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      return canvas;
+    };
+    const mask = sheet().getContext("2d", { willReadFrequently: true });
+    mask.beginPath();
+    for (let i = 0; i < Workshop.uv.length; i += 6) {
+      const at = (k) => [
+        Workshop.uv[i + k] * w,
+        (1 - Workshop.uv[i + k + 1]) * h,
+      ];
+      mask.moveTo(...at(0));
+      mask.lineTo(...at(2));
+      mask.lineTo(...at(4));
+      mask.closePath();
+    }
+    mask.fill();
+    const inside = mask.getImageData(0, 0, w, h).data;
+    const colour = sheet().getContext("2d", { willReadFrequently: true });
+    colour.drawImage(scan, 0, 0, w, h);
+    const image = colour.getImageData(0, 0, w, h),
+      px = image.data;
+    // Spread outward one ring of pixels at a time.
+    const known = new Uint8Array(w * h);
+    let edge = [];
+    for (let i = 0; i < known.length; i++) known[i] = inside[i * 4 + 3] > 250;
+    const around = [-1, 1, -w, w];
+    for (let i = 0; i < known.length; i++)
+      if (known[i] && around.some((d) => known[i + d] === 0)) edge.push(i);
+    for (let ring = 0; ring < 14; ring++) {
+      const grown = [];
+      for (const i of edge)
+        for (const d of around) {
+          const j = i + d;
+          if (j < 0 || j >= known.length || known[j]) continue;
+          known[j] = 1;
+          px.copyWithin(j * 4, i * 4, i * 4 + 3);
+          grown.push(j);
+        }
+      edge = grown;
+    }
+    colour.putImageData(image, 0, 0);
+    // Height is brightness with the broad shading of the photographs removed.
+    // The average is taken only over skin, so patch borders stay level.
+    const light = new Float32Array(w * h);
+    for (let i = 0; i < light.length; i++)
+      light[i] = known[i]
+        ? (0.3 * px[i * 4] + 0.6 * px[i * 4 + 1] + 0.1 * px[i * 4 + 2]) / 255
+        : 0;
+    const blur = (source, radius) => {
+      let from = source;
+      for (const [step, line, runs, size] of [
+        [1, w, h, w],
+        [w, 1, w, h],
+      ]) {
+        const to = new Float32Array(from.length);
+        for (let r = 0; r < runs; r++) {
+          const base = r * line;
+          let sum = 0;
+          for (let k = -radius; k < size; k++) {
+            if (k + radius < size) sum += from[base + (k + radius) * step];
+            if (k - radius - 1 >= 0) sum -= from[base + (k - radius - 1) * step];
+            if (k >= 0) to[base + k * step] = sum;
+          }
+        }
+        from = to;
+      }
+      return from;
+    };
+    const radius = Math.round(w / 110),
+      total = blur(light, radius),
+      count = blur(Float32Array.from(known), radius);
+    const bumps = sheet().getContext("2d"),
+      height = bumps.createImageData(w, h);
+    for (let i = 0; i < light.length; i++) {
+      const detail = known[i] ? light[i] - total[i] / Math.max(1, count[i]) : 0;
+      const v = 128 + 900 * clamp(detail, -0.1, 0.1);
+      height.data.set([v, v, v, 255], i * 4);
+    }
+    bumps.putImageData(height, 0, 0);
+    for (const [texture, sheet] of [
+      [complexion, colour],
+      [relief, bumps],
+    ]) {
+      texture.dispose();
+      texture.image = sheet.canvas;
+      texture.needsUpdate = true;
+    }
+  }
   const capture = globalThis.guitarCapture || {};
   function sample(track, t, column) {
     const f = clamp(t) * (track.length - 1),
@@ -209,24 +363,314 @@ const GuitarMotion = (() => {
       .lerp(filtered(Math.min(k + 1, 40)), f - k)
       .multiplyScalar(0.046);
   }
+  // Fingers darken what they are close to: the board under a fingertip, the wood
+  // under the picking hand and the skin between two fingers. Each hand is sent to
+  // the shaders as capsules, and light from the room is reduced near them.
+  const SHADES = 17;
+  const hands = [0, 1].map(() => ({
+    from: { value: Array.from({ length: SHADES }, () => new T.Vector4()) },
+    to: { value: Array.from({ length: SHADES }, () => new T.Vector4()) },
+    middle: { value: new T.Vector4(0, -99, 0, 0) },
+  }));
+  const thick = [
+    [0.42, 0.36, 0.3],
+    [0.33, 0.28, 0.23],
+    [0.33, 0.29, 0.23],
+    [0.32, 0.27, 0.22],
+    [0.28, 0.23, 0.19],
+  ];
+  function updateShade(shade, matrix, palm, chains, forearm) {
+    let at = 0;
+    const put = (a, b, radius, digit) => {
+      const p = a.clone().applyMatrix4(matrix),
+        q = b.clone().applyMatrix4(matrix);
+      shade.from.value[at].set(p.x, p.y, p.z, radius);
+      shade.to.value[at++].set(q.x, q.y, q.z, digit);
+    };
+    chains.forEach((c, i) => {
+      for (let k = i ? 0 : 1; k < 3; k++)
+        put(c[k], c[k + 1], thick[i][k], i);
+    });
+    const root = (x, z) => V(x, -0.32, z).applyMatrix4(palm);
+    put(root(-0.6, 0.6), root(-0.8, 3.4), 0.55, 5);
+    put(root(0.5, 0.6), root(0.9, 3), 0.55, 5);
+    const wrist = V(0, -0.3, 0).applyMatrix4(forearm);
+    put(wrist, V(0, -0.5, -5).applyMatrix4(forearm), 1.05, 6);
+    const middle = root(0, 2.6).applyMatrix4(matrix);
+    shade.middle.value.set(middle.x, middle.y, middle.z, 7);
+  }
+  function shadeNear(material, hand, skin = false) {
+    const shade = hands[hand],
+      previous = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, renderer) => {
+      previous?.call(material, shader, renderer);
+      shader.uniforms.shadeFrom = shade.from;
+      shader.uniforms.shadeTo = shade.to;
+      shader.uniforms.shadeMiddle = shade.middle;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+          varying vec3 vShadeAt;
+          ${skin ? "attribute float digit;varying float vDigit;attribute float detail;varying float vDetail;" : ""}`,
+        )
+        .replace(
+          "#include <project_vertex>",
+          `#include <project_vertex>
+          vShadeAt=(modelMatrix*vec4(transformed,1.0)).xyz;
+          ${skin ? "vDigit=digit;vDetail=detail;" : ""}`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+          varying vec3 vShadeAt;
+          ${skin ? "varying float vDigit;varying float vDetail;" : ""}
+          uniform vec4 shadeFrom[${SHADES}];
+          uniform vec4 shadeTo[${SHADES}];
+          uniform vec4 shadeMiddle;
+          float handShade(vec3 n){
+            if(distance(vShadeAt,shadeMiddle.xyz)>shadeMiddle.w) return 1.0;
+            float open=1.0;
+            for(int i=0;i<${SHADES};i++){
+              vec4 a=shadeFrom[i],b=shadeTo[i];
+              ${
+                skin
+                  ? "if(abs(b.w-vDigit)<.75||(b.w>4.5&&vDigit>4.2)||(b.w>4.5&&vDigit<.5)) continue;"
+                  : ""
+              }
+              vec3 ba=b.xyz-a.xyz,pa=vShadeAt-a.xyz;
+              vec3 d=clamp(dot(pa,ba)/max(dot(ba,ba),1e-4),0.0,1.0)*ba-pa;
+              float l=max(length(d),a.w*${skin ? "1.12" : "1.0"});
+              float facing=max(0.0,dot(d/l,n)*.7+.3);
+              open*=1.0-${skin ? ".72" : ".85"}*facing*a.w*a.w/(l*l);
+            }
+            return open;
+          }`,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          skin
+            ? T.ShaderChunk.normal_fragment_maps.replace(
+                "dHdxy_fwd()",
+                "dHdxy_fwd()*vDetail",
+              )
+            : "#include <normal_fragment_maps>",
+        )
+        .replace(
+          "#include <aomap_fragment>",
+          `#include <aomap_fragment>
+          {
+            float open=handShade(inverseTransformDirection(normal,viewMatrix));
+            ${skin ? "open=mix(max(open,.62),open,vDetail);" : ""}
+            ${
+              skin
+                ? "vec3 tint=pow(vec3(open),vec3(.72,1.08,1.2));"
+                : "vec3 tint=vec3(open);"
+            }
+            reflectedLight.indirectDiffuse*=tint;
+            reflectedLight.indirectSpecular*=open;
+            reflectedLight.directDiffuse*=mix(vec3(1.0),tint,.35);
+          }`,
+        );
+    };
+    const key = "shade" + skin;
+    material.customProgramCacheKey = () => key + String(previous);
+    return material;
+  }
+
+  // A rolled cuff, a forearm with soft folds and an upper arm, shared by both hands.
+  let shirt;
+  // A fine twill, drawn once and repeated.
+  function weave() {
+    if (typeof document === "undefined") return null;
+    const size = 128,
+      canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const g = canvas.getContext("2d"),
+      image = g.createImageData(size, size);
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const rib = Math.sin(((x + y) * 2 * Math.PI) / 8),
+          thread = Math.sin((x * 2 * Math.PI) / 4) * 0.35;
+        const v = 128 + 52 * rib + 30 * thread + 40 * (rnd() - 0.5);
+        image.data.set([v, v, v, 255], (y * size + x) * 4);
+      }
+    g.putImageData(image, 0, 0);
+    const texture = new T.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = T.RepeatWrapping;
+    texture.anisotropy = 4;
+    return texture;
+  }
+  function dressArm(mesh) {
+    const profile = [
+      [-1.55, 0.88, 0.78],
+      [-1.57, 1.14, 1.06],
+      [-1.63, 1.24, 1.16],
+      [-1.76, 1.27, 1.2],
+      [-2.4, 1.29, 1.24],
+      [-2.48, 1.27, 1.22],
+      [-2.54, 1.32, 1.27],
+      [-2.8, 1.36, 1.31],
+      [-4.4, 1.46, 1.44],
+      [-7, 1.63, 1.6],
+      [-10, 1.76, 1.72],
+      [-FOREARM, 1.8, 1.76],
+    ];
+    const tube = (rows, tintAt) => {
+      const points = [],
+        faces = [],
+        colors = [],
+        around = 56;
+      rows.forEach(([x, y, z, rx, ry], i) => {
+        const tint = tintAt(i);
+        for (let j = 0; j < around; j++) {
+          const a = (j * 2 * Math.PI) / around,
+            k = i * around + j,
+            l = i * around + ((j + 1) % around);
+          points.push(x + rx * Math.cos(a), y + ry * Math.sin(a), z);
+          colors.push(...tint);
+          if (i) faces.push(k, k - around, l, l, k - around, l - around);
+        }
+      });
+      const cloth = new T.BufferGeometry();
+      cloth.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+      cloth.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+      cloth.setAttribute(
+        "uv",
+        new T.Float32BufferAttribute(
+          rows.flatMap(([, , z]) =>
+            Array.from({ length: around }, (_, j) => [
+              // Mirrored halfway round, so the cloth has no seam.
+              Math.abs((2 * j) / around - 1) * 16,
+              z * 4.2,
+            ]).flat(),
+          ),
+          2,
+        ),
+      );
+      cloth.setIndex(faces);
+      return cloth;
+    };
+    const rows = [];
+    for (let i = 1; i < profile.length; i++) {
+      const [z0, x0, y0] = profile[i - 1],
+        [z1, x1, y1] = profile[i],
+        steps = Math.max(1, Math.round((z0 - z1) / 0.16));
+      for (let j = i === 1 ? 0 : 1; j <= steps; j++) {
+        const u = j / steps;
+        rows.push([z0 + (z1 - z0) * u, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u]);
+      }
+    }
+    const cuff = new T.Color(0x3c4a46).toArray(),
+      cloth = new T.Color(0x26332f).toArray();
+    const sleeve = tube(
+      rows.map(([z, rx, ry]) => [
+        // The scan's forearm drops slightly behind the wrist.
+        0.01,
+        -0.02 + 0.2 * Math.max(z, -2.6),
+        z - WRIST.z,
+        rx,
+        ry,
+      ]),
+      (i) => (rows[i][0] > -2.45 ? cuff : cloth),
+    );
+    // Folds gather near the elbow and fade toward the pressed cuff.
+    const place = sleeve.getAttribute("position");
+    for (let i = 0; i < place.count; i++) {
+      const z = place.getZ(i) + WRIST.z,
+        slack = smooth((-z - 2.9) / 5);
+      if (!slack) continue;
+      const x = place.getX(i),
+        y = place.getY(i) + 0.54,
+        a = Math.atan2(y, x),
+        // Broken, slanting creases. Even rings would read as a hose.
+        crease = Math.sin(z * 1.25 + 2.1 * Math.sin(a + 0.6) + 0.7),
+        minor = Math.sin(z * 2.9 - 2.6 * Math.cos(a - 0.4) + 1.3 * crease),
+        fold =
+          0.05 * crease * (0.6 + 0.4 * Math.sin(2 * a + z)) +
+          0.022 * minor * (0.5 + 0.5 * Math.cos(a - 0.3 * z));
+      place.setX(i, x * (1 + slack * fold));
+      place.setY(i, -0.54 + y * (1 + slack * fold));
+    }
+    sleeve.computeVertexNormals();
+    if (!shirt) {
+      shirt = new T.MeshPhysicalMaterial({
+        vertexColors: true,
+        side: T.DoubleSide,
+        roughness: 0.96,
+        // Cotton has a soft bright edge and no highlight.
+        sheen: 0.55,
+        sheenColor: 0x6f8a80,
+        sheenRoughness: 0.6,
+        specularIntensity: 0.25,
+      });
+      shirt.bumpMap = weave();
+      shirt.bumpScale = 1.1;
+    }
+    const lower = new T.Mesh(sleeve, shirt);
+    const upperRows = [];
+    for (let i = 0; i <= 24; i++) {
+      const u = i / 24,
+        cap = Math.sqrt(Math.max(0, 1 - (1 - Math.min(1, u * 9)) ** 2));
+      upperRows.push([
+        0,
+        0,
+        -1.8 + u * 17,
+        1.86 * cap + u * 0.5,
+        1.8 * cap + u * 0.5,
+      ]);
+    }
+    const upperGeometry = tube(upperRows, () => cloth);
+    upperGeometry.computeVertexNormals();
+    const upper = new T.Mesh(upperGeometry, shirt);
+    for (const part of [lower, upper]) {
+      part.matrixAutoUpdate = false;
+      part.castShadow = true;
+      part.frustumCulled = false;
+      mesh.add(part);
+    }
+    return {
+      place(forearm, shoulder) {
+        lower.matrix.copy(forearm);
+        lower.matrixWorldNeedsUpdate = true;
+        upper.visible = Boolean(shoulder);
+        if (!shoulder) return;
+        const elbow = V(0, -0.54, -FOREARM - WRIST.z).applyMatrix4(forearm);
+        upper.matrix.copy(basis(elbow, shoulder));
+        upper.matrixWorldNeedsUpdate = true;
+      },
+    };
+  }
+
   function rig(parent, picking = false) {
     const g = new T.BufferGeometry();
     g.setAttribute(
       "position",
       new T.Float32BufferAttribute(
-        Workshop.v.flatMap((p, id) => {
-          const point = V(...p.slice(0, 3));
+        skin.flatMap((p, id) => {
+          const point = V(...p);
           // Register the scanned finger pads to the distal segments of the fretting rig.
           if (!picking) {
-            for (const [i, delta] of [
-              [3, 0.313],
-              [4, 0.361],
+            for (const [i, delta, fuller] of [
+              [3, 0.313, 0.04],
+              [4, 0.361, 0.2],
             ]) {
               const [bones, weight] = weights[id],
                 slot = bones.indexOf(i * 3 + 3);
               if (slot < 0) continue;
               const axis = rest[i][3].clone().sub(rest[i][2]).normalize();
               const along = point.clone().sub(rest[i][2]).dot(axis);
+              // Lengthened tips are filled out too, or they taper to a point.
+              const spine = rest[i][2].clone().addScaledVector(axis, along);
+              const fill =
+                1 +
+                weight[slot] *
+                  fuller *
+                  smooth((along + 0.1) / (0.7 * lengths[i][2]));
+              point.sub(spine).multiplyScalar(fill).add(spine);
               point.addScaledVector(
                 axis,
                 weight[slot] *
@@ -243,14 +687,14 @@ const GuitarMotion = (() => {
     g.setAttribute(
       "skinIndex",
       new T.Uint16BufferAttribute(
-        weights.flatMap((p) => p[0]),
+        armWeights.flatMap((p) => p[0]),
         4,
       ),
     );
     g.setAttribute(
       "skinWeight",
       new T.Float32BufferAttribute(
-        weights.flatMap((p) => p[1]),
+        armWeights.flatMap((p) => p[1]),
         4,
       ),
     );
@@ -282,12 +726,38 @@ const GuitarMotion = (() => {
       surface.setAttribute(name, new T.BufferAttribute(values, n));
     }
     surface.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+    // Torn photographs between the fingers carry no usable creases.
+    surface.setAttribute(
+      "detail",
+      new T.Float32BufferAttribute(
+        ids.map((id) => 1 - smooth(webbing[id] / 0.35)),
+        1,
+      ),
+    );
+    surface.setAttribute(
+      "digit",
+      new T.Float32BufferAttribute(
+        ids.map((id) => {
+          const [bones, share] = armWeights[id],
+            bone = bones[0];
+          if (bone === forearmBone) return 6;
+          // The palm blends into each knuckle, so shading has no hard border.
+          return bone && share[0] > 0.5 ? Math.floor((bone - 1) / 3) : 5;
+        }),
+        1,
+      ),
+    );
     if (typeof document !== "undefined" && !complexion) {
-      complexion = new T.TextureLoader().load(Workshop.skin, () =>
-        window.dispatchEvent(new Event("skinready")),
-      );
+      complexion = new T.CanvasTexture(document.createElement("canvas"));
+      relief = new T.CanvasTexture(document.createElement("canvas"));
       complexion.colorSpace = T.SRGBColorSpace;
-      complexion.anisotropy = 8;
+      complexion.anisotropy = relief.anisotropy = 8;
+      const scan = new Image();
+      scan.onload = () => {
+        paintSkin(scan);
+        window.dispatchEvent(new Event("skinready"));
+      };
+      scan.src = Workshop.skin;
     }
     // Per-finger corrective relief follows extensor paths on the back of the hand.
     surface.morphTargetsRelative = true;
@@ -311,11 +781,12 @@ const GuitarMotion = (() => {
       new T.MeshPhysicalMaterial({
         color: 0xfff8f5,
         map: complexion || null,
-        roughness: 0.6,
-        normalMap: relief || null,
-        normalScale: new T.Vector2(0.22, 0.22),
-        roughnessMap: rough || null,
-        sheen: 0.22,
+        roughness: 0.5,
+        // The scan's own creases, pores and nails, raised slightly.
+        bumpMap: relief || null,
+        bumpScale: 1.6,
+        specularIntensity: 0.8,
+        sheen: 0.16,
         sheenColor: 0xff956c,
         sheenRoughness: 0.72,
         side: T.DoubleSide,
@@ -323,23 +794,50 @@ const GuitarMotion = (() => {
     );
     // Warm grazing light approximates shallow scattering in thin skin.
     mesh.material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <opaque_fragment>",
-        `
-        float edgeGlow=pow(1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0),3.0);
-        outgoingLight+=diffuseColor.rgb*vec3(.19,.052,.027)*edgeGlow;
+      shader.fragmentShader = shader.fragmentShader
+        // Light spreads under skin: red travels furthest, so shadow edges on a hand
+        // are soft and warm instead of cut off.
+        .replace(
+          "#include <lights_physical_pars_fragment>",
+          T.ShaderChunk.lights_physical_pars_fragment.replace(
+            "reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );",
+            `float facing = dot( geometryNormal, directLight.direction );
+            vec3 spread = vec3( .42, .16, .09 );
+            vec3 soft = max( vec3( 0. ), ( facing + spread ) / ( 1. + spread ) );
+            soft = pow( soft, 1. + spread * .6 );
+            reflectedLight.directDiffuse += soft * directLight.color * BRDF_Lambert( material.diffuseColor );`,
+          ),
+        )
+        .replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+        // The scan is redder at the fingers than on the back of the hand. Pull both
+        // toward one complexion so two hands seen from two sides still match.
+        float tone=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.7,.86,.54)*tone,.62);`,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
+        vec3 toEye=isOrthographic?vec3(0.0,0.0,1.0):normalize(vViewPosition);
+        float edgeGlow=pow(1.0-clamp(dot(normal,toEye),0.0,1.0),3.0);
+        outgoingLight+=diffuseColor.rgb*vec3(.13,.05,.03)*edgeGlow;
         #include <opaque_fragment>`,
-      );
+        );
     };
-    const bones = bind.map((m, i) => {
+    shadeNear(mesh.material, picking ? 1 : 0, true);
+    const bones = rests.map((m, i) => {
       const b = new T.Bone();
-      b.name = i
-        ? ["Thumb", "Index", "Middle", "Ring", "Little"][
-            Math.floor((i - 1) / 3)
-          ] +
-          "." +
-          (((i - 1) % 3) + 1)
-        : "Wrist";
+      b.name =
+        i === forearmBone
+          ? "Forearm"
+          : i
+            ? ["Thumb", "Index", "Middle", "Ring", "Little"][
+                Math.floor((i - 1) / 3)
+              ] +
+              "." +
+              (((i - 1) % 3) + 1)
+            : "Wrist";
       b.matrixAutoUpdate = false;
       b.matrix.copy(m);
       mesh.add(b);
@@ -348,85 +846,44 @@ const GuitarMotion = (() => {
     mesh.bind(
       new T.Skeleton(
         bones,
-        bind.map((m) => m.clone().invert()),
+        rests.map((m) => m.clone().invert()),
       ),
       M(),
     );
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
     parent.add(mesh);
-    const sleeve = new T.Group();
-    mesh.add(sleeve);
-    // Continuous elliptical cuff and tapered forearm, centred on the wrist cross sections.
-    const rings = [
-      [-1.29, 0.86, 0.75],
-      [-1.31, 1.13, 1.01],
-      [-1.37, 1.23, 1.1],
-      [-1.48, 1.26, 1.14],
-      [-2.16, 1.29, 1.22],
-      [-2.24, 1.28, 1.21],
-      [-2.3, 1.32, 1.25],
-      [-2.46, 1.4, 1.29],
-      [-3.9, 1.49, 1.53],
-      [-6, 1.61, 1.61],
-      [-12, 1.85, 1.83],
-      [-29, 2, 2],
-    ];
-    const points = [],
-      faces = [],
-      colors = [];
-    rings.forEach(([z, rx, ry], i) => {
-      const tint = new T.Color(i < 6 ? 0x394441 : 0x222e2b);
-      for (let j = 0; j < 48; j++) {
-        const a = (j * Math.PI) / 24,
-          k = i * 48 + j,
-          l = i * 48 + ((j + 1) % 48);
-        points.push(
-          -0.04 + 0.04 * (z + 2) + rx * Math.cos(a),
-          -0.28 +
-            0.24 * z +
-            (picking ? Math.max(0, -z - 3.6) * 0.43 : 0) +
-            ry * Math.sin(a),
-          z,
-        );
-        colors.push(...tint.toArray());
-        if (i) faces.push(k, k - 48, l, l, k - 48, l - 48);
-      }
-    });
-    const cloth = new T.BufferGeometry();
-    cloth.setAttribute("position", new T.Float32BufferAttribute(points, 3));
-    cloth.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-    cloth.setIndex(faces);
-    cloth.computeVertexNormals();
-    sleeve.add(
-      new T.Mesh(
-        cloth,
-        new T.MeshStandardMaterial({
-          vertexColors: true,
-          side: T.DoubleSide,
-          roughness: 0.94,
-        }),
-      ),
-    );
+    const arm = dressArm(mesh);
     return {
       mesh,
       bones,
       pads: picking ? null : padSurfaces(g),
-      apply(palm, chains) {
+      apply(palm, chains, elbow, shoulder) {
         bones[0].matrix.copy(palm);
         chains.slice(1).forEach((c, i) => {
           const extension = c[0].distanceTo(c[3]) / reach[i + 1];
           mesh.morphTargetInfluences[i] = smooth((extension - 0.4) / 0.59);
         });
-        sleeve.matrixAutoUpdate = false;
-        sleeve.matrix.copy(palm);
-        sleeve.matrixWorldNeedsUpdate = true;
         const across = V(1, 0, 0).transformDirection(palm);
+        const wrist = WRIST.clone().applyMatrix4(palm);
+        const forearm = elbow
+          ? basis(wrist, wrist.clone().multiplyScalar(2).sub(elbow), across)
+          : palm.clone().setPosition(wrist);
+        bones[forearmBone].matrix.copy(forearm);
+        arm.place(forearm, shoulder);
         chains.forEach((c, i) => {
           for (let k = 0; k < 3; k++)
             bones[1 + 3 * i + k].matrix.copy(basis(c[k], c[k + 1], across));
         });
         for (const b of bones) b.matrixWorldNeedsUpdate = true;
+        mesh.updateWorldMatrix(true, false);
+        updateShade(
+          hands[picking ? 1 : 0],
+          mesh.matrixWorld,
+          palm,
+          chains,
+          forearm,
+        );
       },
     };
   }
@@ -506,7 +963,39 @@ const GuitarMotion = (() => {
         e.notes.every((n) => c.frets[n.s] === n.f) &&
         c.frets.filter((v) => v !== null).length === e.notes.length,
     );
-    return known?.fingers || null;
+    return known?.fingers || suggestFingers(e.notes);
+  }
+  // Fingers for a grip that is not in the chord table: lowest fret first, low
+  // strings first, and an index barre when there are more notes than fingers.
+  function suggestFingers(notes) {
+    const fretted = notes
+      .filter((n) => n.f > 0)
+      .sort((a, b) => a.f - b.f || a.s - b.s);
+    if (!fretted.length) return null;
+    const base = fretted[0].f,
+      result = Array(6).fill(0);
+    if (fretted.at(-1).f - base > 4) return null;
+    let rest = fretted,
+      last = 0;
+    if (fretted.length > 4) {
+      for (const n of fretted) if (n.f === base) result[n.s] = 1;
+      rest = fretted.filter((n) => n.f !== base);
+      last = 1;
+      if (rest.length > 3) {
+        // A second barre with the ring finger covers what is left.
+        if (rest.some((n) => n.f !== rest[0].f)) return null;
+        for (const n of rest) result[n.s] = 3;
+        return result;
+      }
+    }
+    rest.forEach((n, i) => {
+      last = Math.min(
+        4 - (rest.length - 1 - i),
+        Math.max(last + 1, n.f - base + 1),
+      );
+      result[n.s] = last;
+    });
+    return result;
   }
   function assignedNotes(event) {
     const fingers = event?.notes?.length ? fingersFor(event) : null;
@@ -628,7 +1117,21 @@ const GuitarMotion = (() => {
     return depth;
   }
 
+  // The same grip always gives the same pose, so fast passages reuse it.
+  const plans = new Map();
   function plan(neck, e) {
+    const key =
+      neck.x(1) +
+      e.name +
+      (e.notes.length === 1 ? "@" + e.hand : "") +
+      e.notes.map((n) => [n.s, n.f, n.finger]).join("/");
+    if (!plans.has(key)) {
+      if (plans.size > 400) plans.clear();
+      plans.set(key, fitPlan(neck, e));
+    }
+    return plans.get(key);
+  }
+  function fitPlan(neck, e) {
     const f = fingersFor(e),
       targets = [null, null, null, null],
       contacts = [null, null, null, null],
@@ -656,9 +1159,17 @@ const GuitarMotion = (() => {
     }
     if (!targets.some(Boolean)) return null;
     if (barre) targets[barre.finger - 1].y = 0.211;
-    const center =
+    let center =
       targets.reduce((sum, t, i) => sum + (t ? t.x - rest[i + 1][0].x : 0), 0) /
       targets.filter(Boolean).length;
+    // In a melody the palm stays over its position while single fingers reach.
+    const settled = e.notes.length === 1 && e.hand;
+    if (settled)
+      center =
+        [0, 1, 2, 3].reduce((sum, i) => {
+          const fret = Math.min(23, e.hand + i);
+          return sum + (neck.x(fret) + neck.x(fret - 1)) / 2 - rest[i + 1][0].x;
+        }, 0) / 4;
     const preferred =
       { G: -0.13, D: -0.16, Em: -0.065, C: -0.12, Am: -0.09 }[e.name] || 0;
     const neckEnd = neck.x(20) - 0.04;
@@ -680,7 +1191,7 @@ const GuitarMotion = (() => {
           // An extended index shifts the palm edge toward the treble side.
           if (barre && z > -1.86) continue;
           let lossAt =
-            0.008 * j * j +
+            (settled ? 0.06 : 0.008) * j * j +
             0.009 * (k - 12) ** 2 +
             1.65 * (tilt - preferred) ** 2;
           targets.forEach((v, i) => {
@@ -717,7 +1228,8 @@ const GuitarMotion = (() => {
     const tips = targets.map((t, i) => {
       if (t) return t;
       const knuckle = rest[i + 1][0].clone().applyMatrix4(relaxedPalm);
-      return knuckle.add(V(-0.12, 0.49, reach[i + 1] * 0.77));
+      // Spare fingers hover in a loose curl just above the strings.
+      return knuckle.add(V(-0.1, 0.3 + 0.05 * i, reach[i + 1] * 0.84));
     });
     return {
       name: e.name,
@@ -731,6 +1243,24 @@ const GuitarMotion = (() => {
       clip: capture[e.name === "Em" ? "E" : e.name],
     };
   }
+  // How a stroke moves through the strings: direction, speed and how long the arm
+  // takes to run out of speed. A strum carries further than a picked note.
+  function swing(up, first, last, spacing) {
+    const sign = up ? 1 : -1,
+      count = Math.abs(first - last);
+    const step = spacing || (up ? 0.008 : 0.012);
+    const speed = sign * (count ? 0.41 / step : 11);
+    const carry = count ? Math.min(1.35, 0.55 + 0.17 * count) : 0.24;
+    return {
+      sign,
+      speed,
+      contact: count * step,
+      settle: Math.min(count ? 0.15 : 0.066, (3 * carry) / Math.abs(speed)),
+    };
+  }
+  // The pick rises clear of the strings within a quarter of a string space.
+  const clear = (distance) => 0.17 * smooth(distance / 0.25);
+
   class Player {
     constructor(parent, right) {
       this.left = rig(parent);
@@ -748,13 +1278,18 @@ const GuitarMotion = (() => {
         V(-0.4, 1.24, -1.55),
         V(-1.04, 1.52, -1.91),
       ];
-      this.pick.mesh.scale.set(-0.83, 0.83, 0.83);
-      this.squeeze = (load) => {
+      // Mirrored, never resized: both hands belong to one player.
+      this.pick.mesh.scale.set(-1, 1, 1);
+      this.reach = 0;
+      this.squeeze = (load, pull = 0) => {
         const chains = rest.map((c, i) => {
           const target = grip[i].clone();
           if (i > 1) {
             target.y += load * 0.053 * (i - 1);
             target.x += load * 0.064;
+            // The free fingers are loose: they trail the swing, the little one most.
+            target.y += 0.06 * Math.abs(pull) * (i - 1);
+            target.z -= 0.05 * pull * (i - 1);
           }
           return solve(
             c[0].clone().applyMatrix4(palm),
@@ -766,7 +1301,20 @@ const GuitarMotion = (() => {
               : V(1, 0.06 + load * 0.08, -0.19),
           );
         });
-        this.pick.apply(palm, chains);
+        // The right elbow stays on the lower bout while the forearm swings.
+        this.right.updateMatrix();
+        const inside = this.right.matrix.clone().invert();
+        const local = (p) => {
+          p.applyMatrix4(inside);
+          p.x = -p.x;
+          return p;
+        };
+        this.pick.apply(
+          palm,
+          chains,
+          local(V(34.2, 1.7, 9.6 + 0.22 * this.reach)),
+          local(V(31, -7, 22)),
+        );
       };
       this.squeeze(0);
     }
@@ -802,10 +1350,63 @@ const GuitarMotion = (() => {
       this.to = p;
       this.from = this.now || p;
       this.done = false;
+      this.landed = 0;
       if (!p) this.now = null;
     }
-    move(t) {
-      if (!this.to || this.done) return;
+    // Small motion on top of the grip, so a held chord never freezes: breathing,
+    // the arm settling after it lands, and bends or vibrato on the string.
+    live(neck, clock) {
+      if (neck.still || !this.to) return null;
+      const s = clock / 1000;
+      const life = {
+        x: 0.013 * Math.sin(s * 1.13) + 0.007 * Math.sin(s * 2.31 + 1),
+        y: 0.016 * Math.sin(s * 1.51 + 0.4),
+        z: 0.015 * Math.sin(s * 0.93 + 2) + 0.007 * Math.sin(s * 2.03),
+        tilt: 0.005 * Math.sin(s * 0.71 + 0.7),
+        clock: s,
+        push: 0,
+      };
+      if (this.done) {
+        this.landed ||= clock;
+        const after = (clock - this.landed) / 1000;
+        if (after < 0.9) {
+          const ring = Math.exp(-7.5 * after) * Math.sin(15 * after);
+          const part = (k, most) =>
+            clamp((this.to[k] - this.start[k]) * 0.11, -most, most) * ring;
+          life.x += part("x", 0.09);
+          life.z += part("z", 0.07);
+          life.tilt += part("tilt", 0.04);
+          life.y -= 0.035 * ring * Math.min(1, this.travel);
+        }
+      }
+      const tech = neck.last?.tech || "",
+        held = neck.last?.notes;
+      if (this.done && held?.length === 1 && held[0].f) {
+        const age = (clock - (neck.startTime || clock)) / 1000;
+        // Bend toward the middle of the neck, where there is room.
+        const way = held[0].s < 3 ? -1 : 1;
+        if (/bend/.test(tech)) life.push = way * 0.3 * smooth((age - 0.03) / 0.2);
+        if (/vibrato/.test(tech))
+          life.push +=
+            way *
+            0.055 *
+            smooth((age - 0.12) / 0.25) *
+            (1 - Math.cos(age * 2 * Math.PI * 5.4));
+      }
+      this.push = life.push;
+      return life;
+    }
+    move(t, life) {
+      if (!this.to || (this.done && !life)) return;
+      if (!this.done && t < 1 && !this.moving) {
+        this.moving = true;
+        this.start = { x: this.from.x, z: this.from.z, tilt: this.from.tilt };
+      }
+      this.start ||= { x: this.to.x, z: this.to.z, tilt: this.to.tilt };
+      this.travel = Math.hypot(
+        this.to.x - this.start.x,
+        this.to.z - this.start.z,
+      );
       t = clamp(t);
       t = t * t * (3 - 2 * t) * 0.35 + t * 0.65;
       const a = this.from,
@@ -821,10 +1422,18 @@ const GuitarMotion = (() => {
             ? sample(clip.phase, t, 4) * 0.74 + smooth(t) * 0.26
             : smooth(t),
         drift = clip ? residual(clip, t, 4).clampLength(0, 0.19) : V(),
-        lerp = (k) => a[k] + (b[k] - a[k]) * blend,
+        // The arm leads and the fingertips arrive after it.
+        ahead = recording || clip ? blend : smooth(t / 0.9),
+        lerp = (k) => a[k] + (b[k] - a[k]) * ahead,
         x = lerp("x") + drift.x * 0.56,
         z = lerp("z") + drift.z * 0.56,
-        tilt = lerp("tilt") + drift.y * 0.22;
+        tilt = lerp("tilt") + drift.y * 0.22,
+        rise = 0.05 + 0.05 * Math.min(1.6, Math.hypot(b.x - a.x, b.z - a.z)),
+        lifted = a.tips.some((p, i) => p.distanceTo(b.tips[i]) > 0.05),
+        y =
+          0.61 +
+          ((a.y ?? 0.61) - 0.61) * (1 - ahead) +
+          (lifted ? rise * Math.sin(Math.PI * smooth(t)) ** 2 : 0);
       const retained = b.heldNotes.map((notes, i) =>
         retainedNotes(a.heldNotes[i], notes),
       );
@@ -858,7 +1467,8 @@ const GuitarMotion = (() => {
               : phase * phase * (3 - 2 * phase),
           p = start.clone().lerp(end, fly);
         const clearance = Math.min(0.53, 0.11 + 0.19 * dist);
-        const lift = smooth(phase / 0.29) * smooth((1 - phase) / 0.31);
+        // A rounded arc: quick off the string, highest early, falling onto the next.
+        const lift = Math.sin(Math.PI * phase ** 0.86) ** 1.35;
         if (clip) {
           const d = residual(clip, phase, i).clampLength(
             0,
@@ -879,9 +1489,13 @@ const GuitarMotion = (() => {
           }
         }
       const palm = M()
-        .makeRotationY(tilt)
+        .makeRotationY(tilt + (life?.tilt || 0))
         .multiply(M().makeRotationX(-0.92))
-        .setPosition(x, 0.61, z)
+        .setPosition(
+          x + (life?.x || 0),
+          y + (life?.y || 0),
+          z + (life?.z || 0),
+        )
         .multiply(M().makeTranslation(0, 0, -4.08));
       // Project measured bending planes onto the reachable string target.
       const rolls = [0, -0.21, -0.07, 0.07, 0.21],
@@ -915,7 +1529,25 @@ const GuitarMotion = (() => {
             start.couplings[i] * (1 - resume) + couplings[i] * resume;
         }
       }
-      const articulate = (root, i, target = tips[i - 1]) => {
+      // Planted fingertips stay on the string; free ones drift with the hand.
+      const aims = tips.map((tip, i) => {
+        if (!life) return tip;
+        const planted = a.targets?.[i] || b.targets[i];
+        if (planted)
+          return life.push && b.targets[i]
+            ? tip.clone().add(V(0, 0, life.push))
+            : tip;
+        return tip
+          .clone()
+          .add(
+            V(
+              life.x,
+              life.y + 0.022 * Math.sin(life.clock * (1.3 + 0.21 * i) + i * 1.9),
+              life.z + 0.016 * Math.sin(life.clock * 1.07 + i * 2.6),
+            ),
+          );
+      });
+      const articulate = (root, i, target = aims[i - 1]) => {
         // Roll the barre finger onto its side and bend toward the nut.
         const pole = V(rolls[i] - 1.02 * barre[i], 1 - 1.36 * barre[i], -0.16);
         return solve(root, target, i, rolls[i], pole, couplings[i]);
@@ -985,14 +1617,17 @@ const GuitarMotion = (() => {
           contact,
         );
         if (!offset) return;
-        const target = tips[i].clone();
+        const target = aims[i].clone();
         target.y += offset * weight;
         chains[digit] = articulate(chain[0], digit, target);
       });
-      this.left.apply(palm, chains);
+      // The left forearm passes under the neck, back to the player's own elbow.
+      const elbow = V(7.2 + 0.42 * x, -13.6, 1.9);
+      this.left.apply(palm, chains, elbow, V(13.5, -11, 21));
       this.now = {
         name: b.name,
         x,
+        y,
         z,
         tilt,
         tips,
@@ -1010,87 +1645,117 @@ const GuitarMotion = (() => {
               ),
       };
       this.done = t >= 1;
+      if (this.done) this.moving = false;
     }
+    // One continuous swing: the pick crosses each sounded string at its audio
+    // time, carries on past the last one, turns, and is already moving when it
+    // meets the next. Position and speed both match where two strokes join.
     strike(neck, age) {
-      const down = neck.dir !== "u";
-      const sign = down ? 1 : -1;
-      const first = neck.hitRange?.[0] ?? (down ? this.low : this.high);
+      const up = neck.dir === "u" || Boolean(neck.pickUp);
+      const first = neck.hitRange?.[0] ?? (up ? this.high : this.low);
       const last =
         neck.hitRange?.[1] ??
-        (down ? this.high : Math.max(this.low, this.high - 2));
-      const start = neck.z(first);
-      const target = neck.z(last);
-      const interval = neck.stride || 0.5;
-      const stringCount = Math.abs(first - last);
-      const spacing = neck.strikeSpacing || (down ? 0.012 : 0.008);
-      const pluck = first === last;
-      const muted = neck.dir === "x";
-      const contact = stringCount * spacing;
-      const measured = !pluck && !muted;
-      const follow = measured
-        ? Math.min(spacing * 0.72, Math.max(0, interval - contact) * 0.35)
-        : Math.min(pluck ? 0.042 : 0.075, interval * 0.45);
-      const duration = (measured ? contact : 0) + follow;
+        (up ? Math.max(this.low, this.high - 2) : this.high);
+      const start = neck.z(first),
+        target = neck.z(last);
+      const now = swing(up, first, last, neck.strikeSpacing);
+      const stride = neck.stride || 0.5;
+      if (age < now.contact)
+        return this.hold(start + now.speed * Math.max(0, age), 0, now.speed);
 
-      // The pick crosses each sounded string at its scheduled audio offset.
-      // Ease its first and last few millimetres, where its speed can change.
-      let z;
-      let end;
-      if (measured) {
-        const velocity = (target - start) / contact;
-        end = target + (velocity * follow) / 2;
-        if (age < contact) {
-          const t = Math.max(0, age);
-          const launch = Math.min(spacing * 0.5, 0.006);
-          const u = clamp(t / launch);
-          z =
-            start +
-            velocity *
-              (t < launch ? launch * u * u * u * (6 + u * (-8 + 3 * u)) : t);
-        } else {
-          const u = clamp((age - contact) / Math.max(0.0001, follow));
-          z = target + velocity * follow * (u - u ** 3 + 0.5 * u ** 4);
-        }
-      } else {
-        end = target - sign * (pluck ? 0.085 : 0.11);
-        z = start + (end - start) * smooth(age / duration);
+      const hasNext = neck.returnZ != null;
+      const nextUp = neck.nextDir === "u" || Boolean(neck.nextPickUp);
+      const next = swing(
+        nextUp,
+        neck.nextRange?.[0] ?? (neck.nextDir === "p" ? 0 : -1),
+        neck.nextRange?.[1] ?? 0,
+        neck.nextSpacing || neck.strikeSpacing,
+      );
+      const total = hasNext ? Math.max(0.001, stride - now.contact) : 0.95;
+      const turns = hasNext && next.sign !== now.sign;
+      const share = total * (turns ? 0.5 : 0.3);
+      const out = Math.min(share, now.settle),
+        lead = hasNext ? Math.min(share, next.settle) : 0;
+      const over = (Math.abs(now.speed) * out) / 3,
+        wind = (Math.abs(next.speed) * lead) / 3;
+      const from = target + now.sign * over,
+        to = hasNext ? neck.returnZ - next.sign * wind : 0.35;
+      const t = Math.min(age - now.contact, total);
+      if (t < out) {
+        // Follow-through: speed drains away after the last string.
+        const u = 1 - t / out;
+        const z = target + now.sign * over * (1 - u ** 3);
+        return this.hold(z, clear(Math.abs(z - target)), now.speed * u * u);
       }
-
-      const next = neck.returnZ ?? start;
-      const nextRoll = neck.nextDir === "u" ? -0.12 : 0.12;
-      const readyRoll = sign * 0.12;
-      const recoveryDuration = clamp(interval - duration, 0.001, 0.48);
-      const recovery = clamp((age - duration) / recoveryDuration);
-      const retreat = smooth(recovery);
-      const reach = smooth(age / duration);
-      const lift = 4 * retreat * (1 - retreat);
-      const clearance = 0.115 + Math.min(0.16, 0.075 * Math.abs(next - end));
-      const stroke = capture[down ? "down" : "up"];
-      const roll = stroke
-        ? sample(stroke.roll, reach) * Math.sin(Math.PI * reach) ** 2
-        : 0;
-      z += (next - end) * retreat;
-
-      this.squeeze((Math.sin(Math.PI * reach) ** 2 - 0.35 * lift) * 0.42);
+      if (hasNext && t > total - lead) {
+        // The next stroke gathers speed before it reaches its first string.
+        const u = (t - total + lead) / lead;
+        const z = to + next.sign * wind * u ** 3;
+        return this.hold(
+          z,
+          clear(Math.abs(z - neck.returnZ)),
+          next.speed * u * u,
+        );
+      }
+      // Between strokes the hand floats back above the strings. After a long
+      // note it hangs loosely first and only returns in time for the next one.
+      const gap = Math.max(1e-6, total - out - lead),
+        time = t - out;
+      const trip = Math.min(gap, 0.62),
+        early = gap > 0.8 ? 0.3 : 0,
+        drift = Math.min(gap, 0.9);
+      const a = clamp(time / drift),
+        b = clamp((time - gap + trip) / trip);
+      const travel = early * smooth(a) + (1 - early) * smooth(b);
+      const rate = (x, size) => (30 * x * x * (1 - x) ** 2) / size;
+      const speed =
+        (to - from) * (early * rate(a, drift) + (1 - early) * rate(b, trip));
+      const u = clamp(time / gap);
+      const height =
+        clear(over) * (1 - travel) +
+        (hasNext ? clear(wind) : 0.3) * travel +
+        Math.sin(Math.PI * u) ** 2 *
+          Math.min(0.34, 0.03 + 0.12 * Math.abs(to - from));
+      this.hold(from + (to - from) * travel, height, speed);
+    }
+    // Waiting above the first string, or counting in toward it.
+    ready(neck, seconds = Infinity) {
+      const first = neck.nextRange?.[0] ?? this.low ?? 0;
+      const up = neck.nextDir === "u";
+      const next = swing(
+        up,
+        first,
+        neck.nextRange?.[1] ?? this.high ?? 5,
+        neck.nextSpacing,
+      );
+      const wind = (Math.abs(next.speed) * next.settle) / 3;
+      const u = clamp(1 - seconds / next.settle);
+      const z = neck.z(first) - next.sign * wind * (1 - u ** 3);
+      this.hold(z, clear(Math.abs(z - neck.z(first))), next.speed * u * u);
+    }
+    // The forearm turns about its own axis, so the pick swings further than the
+    // palm, and the loose wrist lets the pick trail slightly behind the arm.
+    hold(z, height, speed) {
+      const pull = Math.tanh(speed / 20);
+      this.reach = z;
       this.right.rotation.set(
-        readyRoll -
-          0.2 * sign * reach +
-          (nextRoll - readyRoll + 0.2 * sign) * retreat +
-          roll,
-        z * 0.105,
-        -0.1,
+        -0.125 * z + 0.075 * pull,
+        0.062 * z,
+        -0.1 + 0.025 * Math.abs(pull),
       );
       this.right.position.set(
-        23.8 + 0.068 * z * z,
-        0.083 + clearance * lift,
+        23.8 - 0.09 * z + 0.05 * z * z,
+        0.083 + height,
         z,
       );
+      this.squeeze(0.42 * pull * pull - 0.3 * Math.min(0.4, height), pull);
     }
   }
   return {
     guide,
     drawGuide,
     transitionPlan,
+    shadeNear,
     Player,
     bind,
     weights,

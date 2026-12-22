@@ -32,30 +32,34 @@ function tokenScore(token: string, word: string) {
   return token.length >= 4 && oneEditAway(token, word) ? 2 : 0;
 }
 
-export function findPlayable(songs: Song[], query: string) {
+export function rankBySearch<T>(
+  items: T[],
+  query: string,
+  read: (item: T) => { name: string; artist: string },
+) {
   const normalized = normalizeSongText(query);
-  if (!normalized) return query.trim() ? [] : songs;
+  if (!normalized) return query.trim() ? [] : items;
   const tokens = normalized.split(" ");
-  return songs
-    .map((song) => {
-      const name = normalizeSongText(song.name);
-      const artist = normalizeSongText(song.by);
+  return items
+    .map((item) => {
+      const { name, artist } = read(item);
       const words = (name + " " + artist).trim().split(" ");
       const scores = tokens.map((token) =>
         Math.max(...words.map((word) => tokenScore(token, word))),
       );
       const exact = name === normalized ? 30 : artist === normalized ? 20 : 0;
       const phrase = (name + " " + artist).includes(normalized) ? 8 : 0;
+      const start = name.startsWith(normalized) ? 6 : 0;
       return {
-        song,
+        item,
         score: scores.every(Boolean)
-          ? exact + phrase + scores.reduce((sum, score) => sum + score, 0)
+          ? exact + phrase + start + scores.reduce((sum, v) => sum + v, 0)
           : 0,
       };
     })
     .filter(({ score }) => score > 0)
     .sort((a, b) => b.score - a.score)
-    .map(({ song }) => song);
+    .map(({ item }) => item);
 }
 
 export function matchingRecording(
@@ -78,7 +82,10 @@ export function matchingRecording(
 function musicalProfile(events: Event[]) {
   const notes = events.filter((event) => event.notes.length);
   const chords = new Set(
-    notes.filter((event) => event.notes.length >= 3).map((event) => event.name),
+    notes
+      .filter((event) => event.notes.length >= 3)
+      .map((event) => event.chord || event.name)
+      .filter((name) => name !== "Stack"),
   );
   return { chords, hasChords: chords.size > 0 };
 }

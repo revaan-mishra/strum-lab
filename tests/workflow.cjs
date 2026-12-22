@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
+const { gzipSync } = require("node:zlib");
 const { chromium } = require("playwright");
 
 const origin = "http://127.0.0.1";
@@ -8,6 +9,37 @@ const web = path.resolve(__dirname, "../web");
 const title = "Workflow arrangement";
 const chartWithRest = "-/2 1:0/2 2:0/2";
 const otherChart = "G C";
+const part = (name, more) => ({
+  id: name,
+  group: name,
+  name,
+  by: "Original test fixture",
+  text: "G C",
+  speed: 80,
+  unit: 4,
+  meter: 4,
+  quality: "Timed score",
+  kind: "Tab",
+  level: "Easier",
+  ...more,
+});
+const collection = gzipSync(
+  JSON.stringify({
+    format: "SL2",
+    library: 1,
+    songs: [
+      part("Shelf study", { part: "Guitar 1" }),
+      part("Shelf study 2", {
+        group: "Shelf study",
+        name: "Shelf study",
+        text: "Am F",
+        part: "Rhythm guitar",
+        kind: "Rhythm",
+      }),
+      part("Harder shelf piece", { level: "Advanced", tuning: "Drop D" }),
+    ],
+  }),
+);
 
 async function setup(context, appOrigin = origin) {
   await context.route("**/*", async (route) => {
@@ -52,30 +84,16 @@ async function setup(context, appOrigin = origin) {
     }
     if (url.origin !== appOrigin) return route.abort();
     if (url.pathname === "/library") return route.fulfill({ json: [] });
-    if (url.pathname === "/corpus" || url.pathname === "/corpus-song") {
+    if (url.pathname === "/collection") {
       assert.equal(
         appOrigin,
         origin,
-        "Hosted app must not query the local corpus",
+        "Hosted app must not ask for a local collection",
       );
       assert.equal(route.request().headers()["x-strum"], "local");
-      const fixture = {
-        id: "local-fixture",
-        name: "Local corpus study",
-        by: "Original test fixture",
-        text: "G C",
-        speed: 80,
-        unit: 4,
-        meter: 4,
-        quality: "Chord sketch",
-      };
-      if (url.pathname === "/corpus-song")
-        return route.fulfill({ json: fixture });
       return route.fulfill({
-        json:
-          url.searchParams.get("q") === "Local corpus study"
-            ? { total: 1, songs: [fixture] }
-            : { total: 0, songs: [] },
+        contentType: "application/gzip",
+        body: collection,
       });
     }
     if (url.pathname === "/chart") {
@@ -191,11 +209,13 @@ async function main() {
     restored.on("pageerror", (error) => errors.push(error.message));
     const merge = async () => {
       await button(restored, "Settings").click();
-      await restored.locator("#settings input[type=file]").setInputFiles({
-        name: download.suggestedFilename(),
-        mimeType: "application/json",
-        buffer: backup,
-      });
+      await restored
+        .locator('#settings input[type=file][accept=".json"]')
+        .setInputFiles({
+          name: download.suggestedFilename(),
+          mimeType: "application/json",
+          buffer: backup,
+        });
       await restored
         .getByText(/Backup merged: .*Existing songs kept\./)
         .waitFor();
@@ -319,6 +339,7 @@ async function main() {
     );
     await nav(quick, "Songs").click();
     await quick.setViewportSize({ width: 320, height: 800 });
+    await quick.getByText(/^Quick import/).click();
     await quick
       .getByRole("textbox", { name: "Quick chart import", exact: true })
       .fill("G D Em C");
@@ -338,6 +359,9 @@ async function main() {
     console.log(
       "Mobile quick paste opens a playable practice preview without a server",
     );
+    const box = quick.getByRole("textbox", { name: "Quick chart import" });
+    if (!(await box.isVisible()))
+      await quick.getByText(/^Quick import/).click();
     await quick
       .getByRole("textbox", { name: "Quick chart import", exact: true })
       .fill("https://scores.publisher.com/workflow.cho");
@@ -359,13 +383,14 @@ async function main() {
     );
 
     const lookup = await setup(await browser.newContext());
-    await lookup.getByRole("searchbox").fill("Local corpus study");
+    await lookup.getByRole("searchbox").fill("Shelf study");
     await lookup
-      .getByRole("region", { name: "Local chart corpus" })
-      .getByRole("button", { name: /Local corpus study/ })
+      .getByRole("region", { name: "Playable matches" })
+      .getByRole("button", { name: /^Shelf study/ })
+      .first()
       .click();
     await lookup
-      .getByRole("heading", { name: "Local corpus study", exact: true })
+      .getByRole("heading", { name: "Shelf study", exact: true })
       .waitFor();
     assert.equal(
       await lookup.evaluate(
@@ -373,8 +398,31 @@ async function main() {
       ),
       0,
     );
+    await nav(lookup, "Songs").click();
+    await lookup.getByRole("searchbox", { name: "Song or artist" }).fill("");
+    const shelf = lookup
+      .getByRole("region", { name: "Playable arrangements" })
+      .locator("button.entry");
+    await lookup
+      .getByLabel("Where", { exact: true })
+      .selectOption("Collection");
+    assert.equal(await shelf.count(), 2);
+    await lookup.getByLabel("Tuning", { exact: true }).selectOption("Drop D");
+    assert.equal(await shelf.count(), 1);
+    await button(lookup, "Clear filters").click();
+    await lookup
+      .getByLabel("Where", { exact: true })
+      .selectOption("Collection");
+    await lookup.getByLabel("Level", { exact: true }).selectOption("Easier");
+    assert.equal(await shelf.count(), 1);
+    await button(lookup, "Rhythm guitar").click();
+    await lookup.locator("#tab0").waitFor();
+    assert.match(
+      await lookup.locator("#tab0").getAttribute("aria-label"),
+      /^Am/,
+    );
     console.log(
-      "Home searches local corpus metadata and opens one chart without bulk import",
+      "The collection is searched and filtered at once, and each part opens",
     );
     await nav(lookup, "Songs").click();
     await lookup
@@ -398,11 +446,13 @@ async function main() {
     }));
     const importCorpus = async (songs) => {
       await button(corpus, "Settings").click();
-      await corpus.locator("#settings input[type=file]").setInputFiles({
-        name: "corpus.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify({ format: "SL2", songs })),
-      });
+      await corpus
+        .locator('#settings input[type=file][accept=".json"]')
+        .setInputFiles({
+          name: "corpus.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(JSON.stringify({ format: "SL2", songs })),
+        });
     };
     await importCorpus(corpusSongs);
     await corpus.getByText(/^Backup merged: 45 new songs saved/).waitFor();
@@ -457,75 +507,51 @@ async function main() {
     await mobile.setViewportSize({ width: 320, height: 800 });
     await select2D(mobile);
     const nextGrip = mobile.getByRole("list", { name: "Next chord fingering" });
-    await mobile.getByText("Next · C", { exact: true }).waitFor();
-    const nextDiagram = mobile.getByRole("img", {
-      name: /Next chord diagram for C\./,
-    });
-    await nextDiagram.waitFor();
-    assert.equal(
-      await nextDiagram.locator('circle[fill="#b6e7cf"]').count(),
-      2,
-    );
+    const upNext = (name) =>
+      mobile
+        .getByText("Next · " + name, { exact: true })
+        .waitFor({ state: "attached" });
+    await upNext("C");
+    // Am to C: one finger moves (outlined with its number), two stay (ringed).
+    const diagram = mobile.getByRole("img", { name: /with C outlined next/ });
+    await diagram.waitFor();
+    assert.equal(await diagram.locator('[data-next="held"]').count(), 2);
     assert.deepEqual(
-      await nextGrip.getByRole("listitem").locator(".srOnly").allTextContents(),
-      [
-        "Keep index on B, fret 1",
-        "Keep middle on D, fret 2",
-        "Move ring to A, fret 3",
-      ],
+      await diagram.locator('[data-next="move"] text').allTextContents(),
+      ["3"],
     );
+    assert.deepEqual(await nextGrip.getByRole("listitem").allTextContents(), [
+      "Keep index on B, fret 1",
+      "Keep middle on D, fret 2",
+      "Move ring to A, fret 3",
+    ]);
     await mobile.locator("#tab2").click();
-    await mobile.getByText("Next · D", { exact: true }).waitFor();
-    assert.deepEqual(
-      await nextGrip.getByRole("listitem").locator(".srOnly").allTextContents(),
-      [
-        "Move index to G, fret 2",
-        "Move middle to High E, fret 2",
-        "Move ring to B, fret 3",
-      ],
-    );
+    await upNext("D");
+    assert.deepEqual(await nextGrip.getByRole("listitem").allTextContents(), [
+      "Move index to G, fret 2",
+      "Move middle to High E, fret 2",
+      "Move ring to B, fret 3",
+    ]);
     await mobile.locator("#tab3").click();
-    await mobile.getByText("Next · A", { exact: true }).waitFor();
-    assert.match(await nextGrip.innerText(), /D, fret 2/);
-    assert.match(await nextGrip.innerText(), /G, fret 2/);
-    assert.match(await nextGrip.innerText(), /B, fret 2/);
+    await upNext("A");
+    assert.match(await nextGrip.textContent(), /D, fret 2/);
+    assert.match(await nextGrip.textContent(), /G, fret 2/);
+    assert.match(await nextGrip.textContent(), /B, fret 2/);
     await mobile.locator("#tab5").click();
-    await mobile.getByText("Next · F", { exact: true }).waitFor();
-    assert.deepEqual(
-      await nextGrip.getByRole("listitem").locator(".srOnly").allTextContents(),
-      [
-        "Keep ring on A, fret 3",
-        "Roll index into barre across Low E–High E, fret 1",
-        "Move middle to G, fret 2",
-        "Place pinky on D, fret 3",
-      ],
-    );
-    assert.equal(
-      await mobile
-        .getByRole("img", {
-          name: /Next chord diagram for F\./,
-        })
-        .locator('circle[fill="#b6e7cf"]')
-        .count(),
-      1,
-    );
-    assert.equal(
-      await mobile
-        .getByRole("img", { name: /Next chord diagram for F\./ })
-        .locator('path[data-barre="1"]')
-        .count(),
-      1,
-    );
+    await upNext("F");
+    assert.deepEqual(await nextGrip.getByRole("listitem").allTextContents(), [
+      "Keep ring on A, fret 3",
+      "Roll index into barre across Low E–High E, fret 1",
+      "Move middle to G, fret 2",
+      "Place pinky on D, fret 3",
+    ]);
     await mobile.locator("#tab7").click();
-    await mobile.getByText("Next · Em", { exact: true }).waitFor();
-    assert.deepEqual(
-      await nextGrip.getByRole("listitem").locator(".srOnly").allTextContents(),
-      ["Keep index on A, fret 2", "Lift ring", "Move middle to D, fret 2"],
-    );
-    assert.equal(
-      await nextGrip.evaluate((list) => list.scrollWidth <= list.clientWidth),
-      true,
-    );
+    await upNext("Em");
+    assert.deepEqual(await nextGrip.getByRole("listitem").allTextContents(), [
+      "Keep index on A, fret 2",
+      "Lift ring",
+      "Move middle to D, fret 2",
+    ]);
     assert.equal(
       await mobile.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth + 1,

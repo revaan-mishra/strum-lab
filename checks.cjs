@@ -22,7 +22,12 @@ assert.deepEqual(
   chart.sections.map((s) => [s.start, s.end]),
   [
     [0, 3],
-    [4, 7],
+    [4, 11],
+    [12, 19],
+    [20, 27],
+    [28, 35],
+    [36, 39],
+    [40, 47],
   ],
 );
 assert.deepEqual(

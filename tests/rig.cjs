@@ -170,7 +170,8 @@ test("both hands mount skinned meshes with a complete finger skeleton", () => {
     assert.ok(hand.mesh.isSkinnedMesh);
     assert.equal(hand.mesh.parent, group);
     assert.ok(hand.mesh.geometry.getAttribute("position").count > 0);
-    assert.equal(hand.mesh.skeleton.bones.length, 16);
+    // Sixteen hand bones and one forearm that bends the wrist.
+    assert.equal(hand.mesh.skeleton.bones.length, 17);
     for (const name of boneNames) {
       assert.equal(
         hand.mesh.skeleton.bones.filter((bone) =>
@@ -184,7 +185,13 @@ test("both hands mount skinned meshes with a complete finger skeleton", () => {
       assert.ok(bone.matrixWorld.elements.every(Number.isFinite)),
     );
   }
-  assert.ok(player.pick.mesh.scale.x < 0, "picking scan should be reflected");
+  const { x, y, z } = player.pick.mesh.scale;
+  assert.ok(x < 0, "picking scan should be reflected");
+  const size = player.left.mesh.scale;
+  assert.ok(
+    -x === size.x && y === size.y && z === size.z,
+    "both hands must be the same size",
+  );
 });
 
 test("all 58 known chords have labeled contacts and a reachable fretting pose", async (t) => {
@@ -496,12 +503,20 @@ test("sounded crossings stay on time and recovery meets the next attack smoothly
           );
         }
       }
-      player.strike(pulse, stride - 0.0005);
-      const end = right.position.clone();
+      // Position, wrist angle and speed all carry over: the hand never stops
+      // dead at a string and never jumps onto it.
+      const next = { ...pulse, dir: "u", hitRange: [4, 2] };
+      const at = (stroke, age) => {
+        player.strike(stroke, age);
+        return right.position.clone();
+      };
+      const end = at(pulse, stride - 1e-9);
       const roll = right.rotation.x;
-      player.strike({ ...pulse, dir: "u", hitRange: [4, 2] }, 0);
-      near(end.distanceTo(right.position), 0.001, "next attack position");
+      near(end.distanceTo(at(next, 0)), 0.001, "next attack position");
       near(Math.abs(roll - right.rotation.x), 0.001, "next attack wrist angle");
+      const before = end.z - at(pulse, stride - 0.0002).z;
+      const after = at(next, 0.0002).z - end.z;
+      near(Math.abs(before - after), 0.0004, "next attack speed");
     }
   }
 });

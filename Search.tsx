@@ -217,13 +217,13 @@ export function Online({
             placeholder="Song title or artist"
           />
           <button
-            className="primary"
+            className="outline"
             disabled={busy || query.trim().length < 2}
           >
             {busy ? "Searching…" : "Search online"}
           </button>
         </form>
-        <details open={!submitted}>
+        <details>
           <summary>Quick import · paste a chart or score link</summary>
           <label>
             Chords, text tab, ChordPro, or a direct HTTPS score file link
@@ -425,129 +425,5 @@ export function Online({
         </div>
       </section>
     </>
-  );
-}
-
-// Search the optional loopback corpus by metadata; load only the selected score.
-export function LocalCorpus({
-  query,
-  open,
-  saved,
-  browse = false,
-}: {
-  query: string;
-  open: (song: Song) => void;
-  saved: Song[];
-  browse?: boolean;
-}) {
-  const [result, setResult] = useState<{ total: number; songs: any[] }>({
-    total: 0,
-    songs: [],
-  });
-  const [status, setStatus] = useState("");
-  const [loading, setLoading] = useState("");
-  const request = useRef<AbortController>();
-  useEffect(() => {
-    if (location.hostname !== "127.0.0.1" || (!browse && !query.trim())) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetch(
-          `/corpus?q=${encodeURIComponent(query.trim())}`,
-          { headers: { "X-Strum": "local" }, signal: controller.signal },
-        );
-        if (!response.ok) throw Error();
-        const data = await response.json();
-        if (!Array.isArray(data.songs) || !Number.isInteger(data.total))
-          throw Error();
-        if (!controller.signal.aborted) {
-          setResult(data);
-          setStatus("");
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          setResult({ total: 0, songs: [] });
-          setStatus("");
-        }
-      }
-    }, 250);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-      setResult({ total: 0, songs: [] });
-    };
-  }, [query, browse]);
-  useEffect(() => () => request.current?.abort(), []);
-  if (
-    location.hostname !== "127.0.0.1" ||
-    (!browse && !query.trim()) ||
-    (!result.total && !status)
-  )
-    return null;
-  const ids = new Set(saved.map((song) => song.id).filter(Boolean));
-  const rows = result.songs.filter((song) => !ids.has(song.id));
-  async function load(id: string) {
-    request.current?.abort();
-    const controller = (request.current = new AbortController());
-    setLoading(id);
-    setStatus("Opening local arrangement…");
-    try {
-      const response = await fetch(
-        `/corpus-song?id=${encodeURIComponent(id)}`,
-        { headers: { "X-Strum": "local" }, signal: controller.signal },
-      );
-      const song = await response.json();
-      if (!response.ok || song.error)
-        throw Error(song.error || "Could not open this local arrangement.");
-      timeline(song);
-      if (!controller.signal.aborted) {
-        setStatus("");
-        open(song);
-      }
-    } catch (error) {
-      if (!controller.signal.aborted) setStatus(error.message);
-    } finally {
-      if (!controller.signal.aborted) setLoading("");
-    }
-  }
-  return (
-    <section className="panel" aria-label="Local chart corpus">
-      <h3>
-        Local chart corpus <small>{result.total} matches</small>
-      </h3>
-      <p>
-        Searches your prepared collection on this computer. PDF sketches need
-        checking against the source; timing may be estimated.
-      </p>
-      {status && <p role="status">{status}</p>}
-      {rows.map((song) => (
-        <div className="row line" key={song.id}>
-          <button
-            className="entry grow"
-            disabled={Boolean(loading)}
-            onClick={() => load(song.id)}
-          >
-            <span className="grow">
-              {song.name}
-              <em>
-                {song.by || "Unknown artist"} · Local ·{" "}
-                {song.quality || "Practice arrangement"}
-                {song.speed ? ` · ${song.speed} BPM` : ""}
-              </em>
-            </span>
-            <Play size={17} />
-          </button>
-        </div>
-      ))}
-      {result.total > result.songs.length && (
-        <p>
-          Showing {result.songs.length} metadata matches. Add a title or artist
-          to narrow the collection.
-        </p>
-      )}
-      {!rows.length && (
-        <p>These matches are already in your saved arrangements.</p>
-      )}
-    </section>
   );
 }

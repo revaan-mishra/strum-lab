@@ -2,6 +2,7 @@ import React, {
   useState as state,
   useRef as ref,
   useMemo as memo,
+  useEffect as effect,
 } from "react";
 
 import {
@@ -63,11 +64,7 @@ export function LibraryView({
   const results = memo(
     () =>
       library.flatMap((x: any) => {
-        if (
-          (course && x.course !== course) ||
-          (filter !== "All" && filter !== x.kind)
-        )
-          return [];
+        if (course && x.course !== course) return [];
         const v = q.toLowerCase().trim(),
           c = x.cues.find((z: any) => z[1].toLowerCase().includes(v)),
           p = x.pages.findIndex((z: string, i: number) =>
@@ -79,17 +76,28 @@ export function LibraryView({
           ? [{ x, c: v ? c : null, p: v ? p + 1 : 1 }]
           : [];
       }),
-    [library, filter, course, q, raw],
+    [library, course, q, raw],
   );
   const hit = memo(() => {
     const groups = new Map();
     for (const result of results) {
+      if (filter !== "All" && filter !== result.x.kind) continue;
       const key = result.x.content || result.x.id;
       if (!groups.has(key)) groups.set(key, { ...result, copies: [] });
       else groups.get(key).copies.push(result);
     }
     return Array.from(groups.values());
+  }, [results, filter]);
+  // Counts follow the search and the chosen collection.
+  const tally = memo(() => {
+    const seen: Record<string, Set<string>> = { All: new Set() };
+    for (const { x } of results) {
+      (seen[x.kind] ||= new Set()).add(x.content || x.id);
+      seen.All.add(x.content || x.id);
+    }
+    return (kind: string) => seen[kind]?.size || 0;
   }, [results]);
+  effect(() => more(45), [q, filter, course]);
   const vid = item && item.kind !== "Sheet" && item.kind !== "Disc",
     src = "/media/" + item?.id;
   function bookmark() {
@@ -585,44 +593,49 @@ export function LibraryView({
           ))}
         </details>
       )}
-      <Find
-        q={q}
-        set={Q}
-        text={
-          jam
-            ? "Search tracks, keys and styles"
-            : "Search lessons, spoken phrases or sheet text"
-        }
-      />
-      <div className="row wrap foot">
-        <div className="tools wrap">
-          {(jam
-            ? ["Jam", "Drums", "Workout"]
-            : ["All", "Lesson", "Sheet", "Workout", "Drums", "Jam", "Disc"]
-          ).map((x) => (
-            <button
-              key={x}
-              aria-pressed={x === filter}
-              className={x === filter ? "on" : ""}
-              onClick={() => K(x)}
+      {library.length > 0 && (
+        <>
+          <Find
+            q={q}
+            set={Q}
+            text={
+              jam
+                ? "Search tracks, keys and styles"
+                : "Search lessons, spoken phrases or sheet text"
+            }
+          />
+          <div className="row wrap foot">
+            <div className="tools wrap">
+              {(jam
+                ? ["Jam", "Drums", "Workout"]
+                : ["All", "Lesson", "Sheet", "Workout", "Drums", "Jam", "Disc"]
+              ).map((x) => (
+                <button
+                  key={x}
+                  aria-pressed={x === filter}
+                  className={x === filter ? "on" : ""}
+                  disabled={!tally(x) && x !== filter}
+                  onClick={() => K(x)}
+                >
+                  {x} <small>{tally(x)}</small>
+                </button>
+              ))}
+            </div>
+            <select
+              aria-label="Collection"
+              value={course}
+              onChange={(e) => B(e.target.value)}
             >
-              {x}
-            </button>
-          ))}
-        </div>
-        <select
-          aria-label="Collection"
-          value={course}
-          onChange={(e) => B(e.target.value)}
-        >
-          <option value="">All collections</option>
-          {Array.from(new Set<string>(library.map((x: any) => x.course))).map(
-            (c) => (
-              <option key={c}>{c}</option>
-            ),
-          )}
-        </select>
-      </div>
+              <option value="">All collections</option>
+              {Array.from(
+                new Set<string>(library.map((x: any) => x.course)),
+              ).map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+        </>
+      )}
       {hit.length ? (
         <p role="status">
           {hit.length} {hit.length === 1 ? "result" : "results"}

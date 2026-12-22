@@ -90,17 +90,12 @@ class Handler(BaseHTTPRequestHandler):
  def do_GET(self):
   if not self.allowed():return self.send_error(403)
   u=urlsplit(self.path); path=u.path
-  if path in ('/corpus','/corpus-song'):
+  if path=='/collection':
+   # The converted PDF library, sent compressed exactly as it is stored.
    if self.headers.get('X-Strum')!='local':return self.send_error(403)
-   import corpus_catalog
-   try:
-    params=parse_qs(u.query,keep_blank_values=True)
-    key='q' if path=='/corpus' else 'id'
-    if set(params)!={key} or len(params[key])!=1:return self.send_error(400)
-    result=(corpus_catalog.search if path=='/corpus' else corpus_catalog.open_song)(params[key][0])
-    if result is None:return self.send_error(404)
-    return self.reply(json.dumps(result,ensure_ascii=False).encode())
-   except ValueError:return self.send_error(400)
+   library=Path(os.getenv('STRUM_CORPUS',str(Path.home()/'Downloads/Guitar Tabs Corpus - Strum Lab Import/Strum-Lab-Library.json.gz'))).expanduser()
+   if not library.is_file() or library.suffix!='.gz' or library.stat().st_size>200*1024*1024:return self.reply(b'{}')
+   return self.reply(library.read_bytes(),'application/gzip')
   if path in ('/search','/chart'):
    if self.headers.get('X-Strum')!='local':return self.send_error(403)
    import scrape

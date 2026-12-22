@@ -1,4 +1,5 @@
-export type Note = { s: number; f: number; m: number };
+import { placeHands } from "./fingering.ts";
+export type Note = { s: number; f: number; m: number; finger?: number };
 export type Event = {
   name: string;
   notes: Note[];
@@ -6,6 +7,12 @@ export type Event = {
   tick: number;
   duration: number;
   tech?: string;
+  // Chord printed above this note, and the chord still sounding under it.
+  chord?: string;
+  over?: string;
+  // Fret under the index finger, and the frets the camera keeps in view.
+  hand?: number;
+  frame?: [number, number];
 };
 export type Part = {
   at: number;
@@ -41,24 +48,40 @@ export type Song = {
   version?: number;
   track?: string;
   offset?: number;
+  // Semitones each open string differs from standard, low to high.
+  offsets?: number[];
+  // Collection details used by search and filters.
+  kind?: string;
+  bars?: number;
+  timed?: number;
+  chords?: string[];
+  techs?: string[];
+  part?: string;
+  group?: string;
 };
 export const starter: Song = {
   id: "study-golden",
   quality: "Rhythm study",
-  patterns: [
-    "d-du-udu",
-    "d-du-udu",
-    "d-dud-du",
-    "d-du-udu",
-    "d-du-udu",
-    "d-du-udu",
-    "d-dud-du",
-    "d-------",
-  ],
+  patterns: Array.from({ length: 48 }, (_, i) =>
+    i === 47 || i < 4 ? "d-------" : i % 4 === 2 ? "d-dud-du" : "d-du-udu",
+  ),
   name: "Golden Hour",
   by: "Strum Lab · Open chords",
   speed: 84,
-  text: "[Verse]\nG D Em C\n[Chorus]\nG D Em C",
+  text: `[Intro]
+G D Em C
+[Verse 1]
+G D Em C G D C C
+[Chorus]
+C G D Em C G D D
+[Verse 2]
+G D Em C G D C C
+[Chorus 2]
+C G D Em C G D D
+[Bridge]
+Em C G D
+[Last chorus]
+C G D Em C G D G`,
   unit: 4,
   meter: 4,
 };
@@ -79,20 +102,24 @@ function arrangement(b: Song, i: number): Song {
     quality: "Timed score",
     ...b,
   };
-  const tokens = song.text.split(" ");
+  const tokens = song.text
+    .replace(/\[.*?\]/g, "")
+    .split(/[\s|]+/)
+    .filter(Boolean);
   if (b.name === "House of the Rising Sun") {
     song.by = "Traditional · Picked study";
     song.meter = 6;
     song.denominator = 8;
-    song.text =
-      "[Opening]\nAm C D F\n[Answer]\nAm C E E\n[Return]\nAm C D F\n[Ending]\nAm E Am Am";
+    const verse = (n: number, last: string) =>
+      `[Verse ${n}, line 1]\nAm C D F\n[Line 2]\nAm C E E\n[Line 3]\nAm C D F\n[Line 4]\nAm E ${last}`;
+    song.text = `[Intro]\nAm C D F Am E Am E\n${verse(1, "Am E")}\n${verse(2, "Am E")}\n${verse(3, "Am Am")}`;
     song.parts = song.text
       .replace(/\[.*?\]/g, "")
       .trim()
       .split(/\s+/)
-      .map((chord, i) => {
+      .map((chord, i, all) => {
         const ns = Songs.parse(chord)[0].notes.map((n: Note) => n.s);
-        if (i === 15)
+        if (i === all.length - 1)
           return [{ at: 0, length: 2880, strings: ns, dir: "d", accent: true }];
         const [bass] = ns;
         const order = [bass, 3, 4, 5, 4, 3];
@@ -136,8 +163,17 @@ export const catalog: Song[] = [
     unit: 4,
     speed: 80,
     meter: 4,
-    text: "[Pickups]\nD A Em G\n[Ending]\nD A Em D",
-    patterns: [...Array(7).fill("d--ud--u"), "d-------"],
+    text: `[Pickups]
+D A Em G
+[Verse]
+D A Em G D A G G
+[Lift]
+Em G D A Em G A A
+[Verse again]
+D A Em G D A G G
+[Ending]
+Em G A D`,
+    patterns: [...Array(31).fill("d--ud--u"), "d-------"],
   },
 ];
 export function identity(s: Song) {
@@ -162,6 +198,7 @@ export const ticks = 960;
 export function timeline(song: Song) {
   let at = 0,
     section = "Start",
+    over: string | undefined,
     events: Event[] = [],
     sections: any[] = [];
   if (
@@ -194,7 +231,11 @@ export function timeline(song: Song) {
     !(song.unit >= 0.125 && song.unit <= 16) ||
     !Number.isInteger(song.capo ?? 0) ||
     (song.capo ?? 0) < 0 ||
-    (song.capo ?? 0) > 12
+    (song.capo ?? 0) > 12 ||
+    (song.offsets != null &&
+      (!Array.isArray(song.offsets) ||
+        song.offsets.length !== 6 ||
+        song.offsets.some((n) => !Number.isInteger(n) || Math.abs(n) > 12)))
   )
     throw Error("Check the title, chart, tempo and capo.");
   const chart = song.text
@@ -213,15 +254,18 @@ export function timeline(song: Song) {
       continue;
     }
     if (!chunk.trim()) continue;
-    let part: any[] = [];
+    let part: any[] = [],
+      label: string | undefined;
     if (/^[eBGDAE]?\|/m.test(chunk) || chunk.includes("["))
       part = Songs.parse(chunk, song.unit);
     else
-      for (let t of chunk
-        .replace(/\{[^}]*\}/g, "")
-        .split(/[\s|,]+/)
-        .filter(Boolean)) {
-        let [body, tech] = t.split("~"),
+      for (let t of chunk.match(/\{[^}]*\}|[^\s|,{]+/g) || []) {
+        if (t.startsWith("{")) {
+          label = t.match(/^\{c:([^}]+)\}$/)?.[1].trim() || label;
+          continue;
+        }
+        let [body, ...marks] = t.split("~"),
+          tech = marks.join(" ") || undefined,
           [key, d] = body.match(/\/[\d.]+$/)
             ? [
                 body.slice(0, body.lastIndexOf("/")),
@@ -238,7 +282,9 @@ export function timeline(song: Song) {
           notes,
           beats: d,
           tech,
+          chord: label,
         });
+        label = undefined;
       }
     sections.push({
       name: section,
@@ -250,12 +296,18 @@ export function timeline(song: Song) {
       if (!(duration > 0)) throw Error("Invalid timing.");
       const notes = e.notes.map((n: Note) => ({
         ...n,
-        m: n.m + (song.capo || 0) - (song.tuning === "Drop D" && !n.s ? 2 : 0),
+        m:
+          n.m +
+          (song.capo || 0) -
+          (song.tuning === "Drop D" && !n.s ? 2 : 0) +
+          (song.offsets?.[n.s] || 0),
       }));
+      if (e.chord) over = e.chord;
       events.push({
         ...e,
         name: notes.length === 1 ? Music.noteName(notes[0].m) : e.name,
         notes,
+        over,
         tick: at,
         duration,
       });
@@ -337,6 +389,7 @@ export function timeline(song: Song) {
     throw Error(
       "The picked part no longer fits. Check the chart or replace its rhythm.",
     );
+  placeHands(events);
   return { events, sections, total: at };
 }
 export async function scoreFile(f: File) {

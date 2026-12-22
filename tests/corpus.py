@@ -1,4 +1,5 @@
-"""Owned synthetic text/PDF fixtures only; no private corpus is needed."""
+"""Owned synthetic PDFs only; no private collection is needed."""
+import gzip
 import importlib.util
 import json
 from pathlib import Path
@@ -6,122 +7,74 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
 
-spec = importlib.util.spec_from_file_location('corpus', Path(__file__).resolve().parents[1] / 'scripts/corpus.py')
+import fitz
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('corpus', ROOT / 'scripts/corpus.py')
 corpus = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(corpus)
+import songbook  # noqa: E402
 
-def pdf_bytes(pages):
-    objects = ['<< /Type /Catalog /Pages 2 0 R >>', '']
-    kids = []
-    for text in pages:
-        page = len(objects) + 1
-        kids.append(f'{page} 0 R')
-        objects.append(f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> >> >> /Contents {page+1} 0 R >>')
-        content = 'BT /F1 12 Tf 40 740 Td (' + text.replace('\\', '\\\\').replace('(', '\\(').replace(')', '\\)') + ') Tj ET'
-        objects.append(f'<< /Length {len(content)} >>\nstream\n{content}\nendstream')
-    objects[1] = f'<< /Type /Pages /Count {len(kids)} /Kids [{" ".join(kids)}] >>'
-    data = b'%PDF-1.4\n'; offsets = [0]
-    for i, obj in enumerate(objects, 1):
-        offsets.append(len(data)); data += f'{i} 0 obj\n{obj}\nendobj\n'.encode()
-    start = len(data)
-    data += f'xref\n0 {len(offsets)}\n0000000000 65535 f \n'.encode()
-    data += ''.join(f'{o:010d} 00000 n \n' for o in offsets[1:]).encode()
-    return data + f'trailer << /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{start}\n%%EOF\n'.encode()
+
+def pdf(path, *pages):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    doc = fitz.open()
+    for lines in pages:
+        page = doc.new_page()
+        for i, line in enumerate(lines):
+            page.insert_text((50, 60 + 22 * i), line)
+    doc.save(path)
+
+
+def library(folder):
+    return json.loads(gzip.decompress((folder / corpus.LIBRARY).read_bytes()))['songs']
+
 
 class CorpusTests(unittest.TestCase):
-    def test_chords_and_bracketed_lyrics(self):
-        chart, warnings = corpus.parse_text('Owned study\nC G Am F\n[C]Hello [G]world\n')
-        self.assertEqual(chart.count('C G'), 2)
-        self.assertTrue(warnings)
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
 
-    def test_tabs(self):
-        text = '\n'.join(['e|--0--12-|', 'B|--1-----|', 'G|--0-----|', 'D|--2-----|', 'A|--3-----|', 'E|--------|'])
-        chart, _ = corpus.parse_text(text)
-        self.assertIn('12', chart)
+    def test_chord_sheets_duplicates_and_unreadable_files(self):
+        source = self.root / 'source'
+        sheet = [['Owned Study by Test Writer', 'Verse', 'C G Am F', 'Some words here', 'Chorus', 'F C G G x2'], ['Bridge', 'Dm Fmaj7 G7 C']]
+        pdf(source / 'owned.pdf', *sheet)
+        pdf(source / 'nested/copy.PDF', *sheet)
+        pdf(source / 'words.pdf', ['Nothing to play here'])
+        (source / 'empty.pdf').write_bytes(b'')
+        (source / 'broken.pdf').write_bytes(b'not a pdf')
+        report = corpus.convert(source, self.root / 'out', jobs=1)
+        self.assertEqual(report['summary'], {'ready': 1, 'duplicate': 1, 'unread': 1, 'empty': 1, 'failed': 1, 'songs': 1, 'arrangements': 1})
+        song, = library(self.root / 'out')
+        self.assertEqual((song['name'], song['by'], song['kind'], song['bars']), ('Owned Study', 'Test Writer', 'Chords', 16))
+        self.assertIn('[Bridge]\nDm/4', song['text'])
+        self.assertEqual(sorted(p.name for p in (self.root / 'out').iterdir()), [corpus.LIBRARY, 'report.json'])
         if shutil.which('node'):
-            song = {'name': 'Owned tab fixture', 'by': 'Test', 'text': chart, 'quality': 'Chord sketch', 'unit': 1, 'speed': 80}
-            result = subprocess.run(['node', 'tests/corpus-parser.cjs'], input=json.dumps({'format': 'SL2', 'songs': [song]}), text=True, capture_output=True, cwd=corpus.ROOT)
-            self.assertEqual(result.returncode, 0, result.stderr)
-        for broken in [text.replace('12', '25'), text.replace('12', '1h'), '\n'.join(text.splitlines()[:5]), text.replace('B|', 'A|')]:
-            with self.assertRaises(ValueError): corpus.parse_text(broken)
+            result = subprocess.run(['node', 'scripts/check-library.cjs', str(self.root / 'out' / corpus.LIBRARY)], text=True, capture_output=True, cwd=ROOT)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # A second run replaces the library with the same songs and the same ids.
+        corpus.convert(source, self.root / 'out', jobs=1)
+        self.assertEqual(library(self.root / 'out'), [song])
 
-    def test_unsupported_and_image(self):
-        for text in ['C C13 G', 'Scanned sheet', '']:
-            with self.assertRaises(ValueError): corpus.parse_text(text)
+    def test_names(self):
+        self.assertEqual(corpus.from_filename('beatles_the-let_it_be'), ('Let It Be', 'The Beatles'))
+        self.assertEqual(corpus.key('The Black Keys'), corpus.key('Black Keys, The'))
+        self.assertEqual(corpus.section('A'), '[Part A]')
+        self.assertEqual(corpus.section('Verse 1'), '[Verse 1]')
 
-    @unittest.skipUnless(shutil.which('pdftotext'), 'pdftotext not installed')
-    def test_real_multipage_pdf_and_backup(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp); source = root / 'source'; source.mkdir()
-            (source / 'nested').mkdir()
-            pdf = pdf_bytes(['C G Am F', 'Dm G C C'])
-            (source / 'owned.pdf').write_bytes(pdf)
-            (source / 'nested/copy.PDF').write_bytes(pdf)
-            (source / 'image.pdf').write_bytes(pdf_bytes(['']))
-            report = corpus.convert(source, root / 'result')
-            self.assertEqual(report['summary']['sketch-ready-for-review'], 1)
-            self.assertEqual(report['summary']['duplicate-pdf'], 1)
-            self.assertEqual(report['summary']['needs-review'], 1)
-            backup = json.loads((root / 'result/Strum-Lab-Corpus.json').read_text())
-            song = backup['songs'][0]
-            self.assertIn('Dm G C C', song['text'])
-            self.assertEqual(song['quality'], 'Chord sketch')
-            self.assertNotIn('parts', song)
-            self.assertEqual(next(r for r in report['files'] if r['status'] == 'sketch-ready-for-review')['pageRange'], [1, 2])
-            if shutil.which('node'):
-                result = subprocess.run(['node', 'tests/corpus-parser.cjs'], input=json.dumps(backup), text=True, capture_output=True, cwd=corpus.ROOT)
-                self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('placeholders', song['importNotes'])
-            with self.assertRaises(ValueError): corpus.convert(source, root / 'result')
+    def test_chord_shapes(self):
+        known = corpus.app_shapes()
+        self.assertEqual(corpus.chord_word('G', known), 'G')
+        self.assertTrue(corpus.chord_word('Bbmaj9', known).startswith('{c:Bbmaj9}'))
+        self.assertIsNone(corpus.shape_for('H9', {}, known))
 
-    def test_mixed_durations_and_unicode(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp); source = root / 'source'; source.mkdir()
-            (source / 'Owned.pdf').write_bytes(b'owned fixture')
-            text = 'F♯m G\n' + '\n'.join(['e|--0--|', 'B|-----|', 'G|-----|', 'D|-----|', 'A|-----|', 'E|-----|'])
-            with patch.object(corpus, 'extract', return_value=text):
-                corpus.convert(source, root / 'result')
-            backup = json.loads((root / 'result/Strum-Lab-Corpus.json').read_text())
-            song = backup['songs'][0]
-            self.assertIn('F#m/4 G/4', song['text'])
-            self.assertEqual(song['unit'], 0.5)
-            song['expectedBeats'] = [4, 4, 0.5]
-            if shutil.which('node'):
-                result = subprocess.run(['node', 'tests/corpus-parser.cjs'], input=json.dumps(backup), text=True, capture_output=True, cwd=corpus.ROOT)
-                self.assertEqual(result.returncode, 0, result.stderr)
+    def test_songbook_rows(self):
+        row = {'y': 0, 'pairs': False, 'bars': [(90, 0), (190, 0), (290, 0)], 'chords': [(100, 0, 'C'), (150, 0, 'G'), (200, 0, 'Am')]}
+        bars, _ = songbook.split_row(row, 1)
+        self.assertEqual([[n for n in b] for b in bars], [['C', 'G'], ['Am']])
 
-    def test_metadata_titles_and_books(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp); source = root / 'source'; source.mkdir()
-            for name in ['First', 'Second', 'Songbook', 'Tuning']:
-                (source / (name + '.pdf')).write_bytes(name.encode())
-            def extracted(path, ocr):
-                if path.stem == 'Songbook': return 'C G Am F'
-                if path.stem == 'Tuning': return 'Tuning: DADGAD\nC G Am F'
-                return f'Title: {path.stem}\nArtist: Owned fixtures\nCapo: 2\nBPM: 96\nC G Am F'
-            with patch.object(corpus, 'extract', side_effect=extracted):
-                report = corpus.convert(source, root / 'result')
-            songs = json.loads((root / 'result/Strum-Lab-Corpus.json').read_text())['songs']
-            self.assertEqual(len(songs), 2)
-            self.assertNotEqual(songs[0]['id'], songs[1]['id'])
-            self.assertEqual(songs[0]['name'], 'First')
-            self.assertEqual(songs[0]['by'], 'Owned fixtures')
-            self.assertNotIn('sourceKey', songs[0])
-            self.assertEqual(songs[0]['capo'], 2)
-            self.assertEqual(songs[0]['speed'], 96)
-            self.assertEqual(songs[0]['unit'], 4)
-            self.assertEqual(report['summary']['needs-review'], 2)
 
-    def test_chart_dedup_and_failures_are_reported(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp); source = root / 'source'; source.mkdir()
-            (source / 'nested').mkdir()
-            for name in ['a', 'nested/a', 'c']: (source / (name+'.pdf')).write_bytes(name.encode())
-            with patch.object(corpus, 'extract', side_effect=['C G Am F', ValueError('broken'), 'C G Am F']):
-                report = corpus.convert(source, root / 'result')
-            self.assertEqual(report['summary']['duplicate-chart'], 1)
-            self.assertEqual(report['summary']['needs-review'], 1)
-
-if __name__ == '__main__': unittest.main()
+if __name__ == '__main__':
+    unittest.main()

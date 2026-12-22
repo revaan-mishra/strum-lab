@@ -14,7 +14,7 @@ Strum Lab is a guitar practice app that runs in your browser. Pick a song, slow 
 
 **No account or MP3 required.** Your songs and practice history stay in this browser.
 
-![Strum Lab Studio showing the House of the Rising Sun study, animated hands, chord-change guide and tablature](docs/studio-player.jpg)
+![Strum Lab Studio showing the House of the Rising Sun study, matching hands, gold and green finger markers, and the scrolling tab](docs/studio-player.jpg)
 
 *The bundled House of the Rising Sun study in Learn mode.*
 
@@ -52,7 +52,7 @@ Search **Home** by title or artist. Open a built-in or saved arrangement immedia
 
 Use **Quick import** to paste a chart or direct score link. Import a Guitar Pro file or MusicXML score for written rhythm. Written parts follow the score. Chord sheets use estimated timing that you can edit. [See the import examples](docs/PRACTICE.md#bring-a-song).
 
-Have a collection of PDFs? Convert the folder on your computer. Search the full collection in the local player or merge its playable sketches into the online player. [Import a PDF corpus](docs/CORPUS.md).
+Have a folder of guitar PDFs? One command turns it into a library you can search and filter as you type, in the local player or online. The library stays on your device. [Convert a PDF collection](docs/CORPUS.md).
 
 ## Under the hood
 

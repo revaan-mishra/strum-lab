@@ -33,8 +33,24 @@ import { quality, identity } from "./engine";
 
 import { createRoot } from "react-dom/client";
 
-import { Online, LocalCorpus } from "./Search";
-import { findPlayable, recommendSongs } from "./discovery";
+import { Online } from "./Search";
+import { rankBySearch, recommendSongs } from "./discovery";
+import {
+  Entry,
+  applyFilters,
+  buildEntries,
+  countChoices,
+  kindOf,
+  levelOf,
+  loadCollection,
+  noFilters,
+  partFor,
+  partName,
+  removeCollection,
+  saveCollection,
+  slim,
+} from "./collection";
+import { SongFilters } from "./SongFilters";
 
 import { Studio } from "./Studio";
 
@@ -94,7 +110,20 @@ function App() {
     [drawer, toggle] = state(false),
     [back, setBack] = state<any>(null),
     [notice, say] = state(""),
-    [visibleSongs, setVisibleSongs] = state(40);
+    [visibleSongs, setVisibleSongs] = state(40),
+    [collection, setCollection] = state<Song[]>([]),
+    [filters, setFilters] = state(noFilters);
+  effect(() => {
+    let live = true;
+    loadCollection().then((list) => live && list.length && setCollection(list));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const byId = React.useMemo(
+    () => new Map(collection.map((s) => [s.id, s])),
+    [collection],
+  );
   const playableSaved: Song[] = React.useMemo(
     () => songs.filter(valid),
     [songs],
@@ -103,21 +132,32 @@ function App() {
       () => [...playableSaved, ...catalog],
       [playableSaved],
     ),
-    song = valid(current)
-      ? (!current.id &&
-          !current.version &&
-          !current.patterns &&
-          catalog.find(
-            (c) =>
-              c.text === current.text &&
-              c.name === current.name &&
-              c.speed === current.speed &&
-              c.by === current.by &&
-              !current.track &&
-              !current.capo,
-          )) ||
-        current
-      : starter;
+    song: Song = React.useMemo(
+      () =>
+        valid(current)
+          ? (!current.id &&
+              !current.version &&
+              !current.patterns &&
+              catalog.find(
+                (c) =>
+                  c.text === current.text &&
+                  c.name === current.name &&
+                  c.speed === current.speed &&
+                  c.by === current.by &&
+                  !current.track &&
+                  !current.capo,
+              )) ||
+            // Built-in songs always open in their latest version.
+            (!current.version && catalog.find((c) => c.id === current.id)) ||
+            current
+          : starter,
+      [current],
+    );
+  // Every place that lists songs reads from this one list.
+  const entries = React.useMemo(
+    () => buildEntries(collection, playableSaved, catalog),
+    [collection, playableSaved],
+  );
   function scan() {
     if (location.hostname !== "127.0.0.1") {
       setInfo("Use the Mac app to connect your Guitar folder.");
@@ -194,19 +234,28 @@ function App() {
     open(item);
   }
   function append(entry: any) {
-    log((prev: any[]) => [entry, ...prev]);
+    log((prev: any[]) => [{ ...entry, song: slim(entry.song) }, ...prev]);
   }
-  const events = timeline(song).events;
-  const recent = Array.from(
-    new Map<string, Song>(
-      [...history]
-        .reverse()
-        .filter((h) => valid(h.song))
-        .map((h) => [identity(h.song), h.song]),
-    ).values(),
-  )
-    .reverse()
-    .slice(0, 4);
+  const { events, sections } = React.useMemo(() => timeline(song), [song]);
+  const played = React.useMemo(
+    () =>
+      history
+        .map((h) => ({
+          ...h,
+          song: h.song?.ref ? byId.get(h.song.id) : h.song,
+        }))
+        .filter((h) => h.song),
+    [history, byId],
+  );
+  const recent = React.useMemo(() => {
+    const seen = new Map<string, Song>();
+    for (const h of played) {
+      if (seen.size === 4) break;
+      if (!seen.has(identity(h.song)) && valid(h.song))
+        seen.set(identity(h.song), h.song);
+    }
+    return [...seen.values()];
+  }, [played]);
   const changeAt = events.findIndex(
     (e, i) => i >= 1 && events[i - 1].name !== e.name,
   );
@@ -217,23 +266,142 @@ function App() {
       events[resume.index]
         ? resume.index
         : 0;
-  const lastSection = timeline(song).sections.find(
+  const lastSection = sections.find(
     (s) => s.start <= saved && s.end >= saved,
   )?.name;
-  const matches = React.useMemo(() => findPlayable(all, query), [all, query]);
-  effect(() => setVisibleSongs(40), [query]);
-  const recommendations = React.useMemo(
-    () =>
-      recommendSongs(
-        [...catalog, ...playableSaved.slice(0, 150)],
-        song,
-        identity,
-        (item) => timeline(item).events,
-      ),
-    [all, song],
+  const typed = React.useDeferredValue(query);
+  const found = React.useMemo(
+    () => rankBySearch(entries, typed, (e) => e),
+    [entries, typed],
   );
+  const counts = React.useMemo(
+    () => countChoices(found, filters),
+    [found, filters],
+  );
+  const matches = React.useMemo(
+    () => applyFilters(found, filters),
+    [found, filters],
+  );
+  effect(() => setVisibleSongs(40), [query, filters]);
+  // First chord changes of the song on Home. Unlabelled tabs show their notes.
+  const opening = React.useMemo(() => {
+    const named = events
+      .map((e) => e.chord || (e.notes.length > 1 ? e.name : e.over || ""))
+      .filter((name) => name && name !== "Stack");
+    const names = named.length
+      ? named
+      : events.filter((e) => e.notes.length === 1).map((e) => e.name);
+    return names.filter((name, i) => name !== names[i - 1]).slice(0, 4);
+  }, [events]);
+  const recommendations = React.useMemo(() => {
+    // Reading every chart is slow, so the collection is narrowed by its listed chords.
+    const chords = new Set(events.map((e) => e.chord || e.over || e.name));
+    const near = collection
+      .filter((s) => s.id === s.group && s.chords?.length)
+      .map((s) => ({
+        s,
+        score:
+          s.chords!.filter((c) => chords.has(c)).length / s.chords!.length +
+          (s.by === song.by ? 1 : 0) -
+          (levelOf(s) === "Advanced" ? 0.5 : 0),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 24)
+      .map(({ s }) => s);
+    return recommendSongs(
+      [...catalog, ...playableSaved.slice(0, 150), ...near],
+      song,
+      identity,
+      (item) => timeline(item).events,
+    );
+  }, [playableSaved, collection, song, events]);
+  async function importCollection(file: File) {
+    try {
+      say("Reading the song library…");
+      const list = await saveCollection(file);
+      setCollection(list);
+      say(
+        `${new Set(list.map((s) => s.group || s.id)).size} songs are ready in this browser.`,
+      );
+    } catch (e) {
+      say(e.message);
+    }
+  }
+  const libraryInput = (label: string, cls = "btn") => (
+    <label className={cls}>
+      <Upload size={16} /> {label}
+      <input
+        hidden
+        type="file"
+        aria-label={label}
+        accept=".gz,.json,application/gzip"
+        onChange={(e) => {
+          if (e.target.files[0]) importCollection(e.target.files[0]);
+          e.target.value = "";
+          $("settings").close();
+        }}
+      />
+    </label>
+  );
+  function songLine(entry: Entry, i: number) {
+    const s = partFor(entry, filters),
+      isSaved = entry.source === "Saved";
+    return (
+      <div className="songLine line" key={entry.id}>
+        <div className="row">
+          <button className="entry grow" onClick={() => open(s)}>
+            {art(i)}
+            <span className="grow">
+              {s.name}
+              <em>
+                {s.by || "Unknown artist"} · {entry.source}
+              </em>
+              <em className="facts">
+                <i data-level={levelOf(s)}>{levelOf(s)}</i>
+                <i>{kindOf(s)}</i>
+                {s.tuning && s.tuning !== "Standard" && <i>{s.tuning}</i>}
+                {!!s.capo && <i>Capo {s.capo}</i>}
+                {entry.source !== "Collection" && <i>{quality(s)}</i>}
+              </em>
+            </span>
+            <Play size={17} />
+          </button>
+          {page === "Songs" && (
+            <button onClick={() => setEdit({ ...s })}>
+              {isSaved ? "Edit" : "Adapt"}
+            </button>
+          )}
+          {page === "Songs" && isSaved && (
+            <button
+              aria-label={"Remove " + s.name}
+              onClick={() => {
+                if (confirm("Remove " + s.name + " from your shelf?")) {
+                  setSongs(songs.filter((v: Song) => v !== s));
+                  if (identity(s) === identity(song)) select(starter);
+                }
+              }}
+            >
+              <X size={17} />
+            </button>
+          )}
+        </div>
+        {entry.parts.length > 1 && (
+          <div
+            className="partList"
+            role="group"
+            aria-label={"Parts of " + s.name}
+          >
+            {entry.parts.map((part) => (
+              <button key={part.id} onClick={() => open(part)}>
+                {partName(part)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
   function playableEntry(s: Song, i: number, reason?: string) {
-    const savedArrangement = playableSaved.includes(s);
     return (
       <button className="entry grow" onClick={() => open(s)}>
         {art(i)}
@@ -241,8 +409,12 @@ function App() {
           {s.name}
           <em>
             {s.by || "Unknown artist"} ·{" "}
-            {savedArrangement ? "Saved" : "Built-in"}
-            {reason ? " · " + reason : " · " + s.speed + " BPM · " + quality(s)}
+            {playableSaved.includes(s)
+              ? "Saved"
+              : s.group
+                ? "Collection"
+                : "Built-in"}
+            {" · " + (reason || s.speed + " BPM · " + quality(s))}
             {s.capo ? " · Capo " + s.capo : ""}
           </em>
         </span>
@@ -379,16 +551,22 @@ function App() {
               <Find q={query} set={search} text="Search for a song or artist" />
               <button className="primary">Find songs</button>
             </form>
-            <LocalCorpus query={query} open={open} saved={playableSaved} />
             {query.trim() && (
               <section className="homeMatches" aria-label="Playable matches">
                 <h3>Playable matches</h3>
-                {matches.slice(0, 4).map((s, i) => (
-                  <div className="row line" key={identity(s)}>
-                    {playableEntry(s, i)}
-                  </div>
-                ))}
-                {!matches.length && (
+                {found.slice(0, 6).map(songLine)}
+                {found.length > 6 && (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      nav("Songs");
+                      search(query);
+                    }}
+                  >
+                    See all {found.length} →
+                  </button>
+                )}
+                {!found.length && (
                   <p>No playable matches. Find songs to search chart sites.</p>
                 )}
               </section>
@@ -407,12 +585,9 @@ function App() {
                 {saved ? " · " + lastSection : ""}
               </p>
               <div className="chords">
-                {events
-                  .filter((e, i) => !i || events[i - 1].name !== e.name)
-                  .slice(0, 4)
-                  .map((e, i) => (
-                    <b key={i}>{e.name}</b>
-                  ))}
+                {opening.map((name, i) => (
+                  <b key={i}>{name}</b>
+                ))}
               </div>
               <button
                 className="primary"
@@ -424,7 +599,7 @@ function App() {
                 }
               >
                 <Play size={16} fill="currentColor" />{" "}
-                {saved ? "Resume · " + events[saved].name : "Open song"}
+                {saved ? "Resume · " + lastSection : "Open song"}
               </button>
               <button className="plain" onClick={() => open(song)}>
                 Start over
@@ -491,7 +666,7 @@ function App() {
                     this browser.
                   </p>
                 )}
-                {history.slice(0, 5).map((h) => (
+                {played.slice(0, 5).map((h) => (
                   <div key={h.id} className="line">
                     <button className="entry" onClick={() => open(h.song)}>
                       {h.song.name}
@@ -525,46 +700,26 @@ function App() {
               edit={setEdit}
               playable={all}
             >
-              {!query.trim() && recommendedSection()}
-              <LocalCorpus
-                query={query}
-                open={open}
-                saved={playableSaved}
-                browse
-              />
               <section
                 className="playableSongs"
                 aria-label="Playable arrangements"
               >
+                <SongFilters
+                  filters={filters}
+                  set={setFilters}
+                  counts={counts}
+                />
                 <h3>
                   Playable arrangements <small>{matches.length}</small>
                 </h3>
                 {!matches.length && (
-                  <p role="status">No playable arrangements match “{query}”.</p>
+                  <p role="status">
+                    {found.length
+                      ? "No song fits all of these filters."
+                      : `No playable arrangements match “${query}”.`}
+                  </p>
                 )}
-                {matches.slice(0, visibleSongs).map((s, i) => (
-                  <div className="row line" key={identity(s)}>
-                    {playableEntry(s, i)}
-                    <button onClick={() => setEdit({ ...s })}>
-                      {playableSaved.includes(s) ? "Edit" : "Adapt"}
-                    </button>
-                    {playableSaved.includes(s) && (
-                      <button
-                        aria-label={"Remove " + s.name}
-                        onClick={() => {
-                          if (
-                            confirm("Remove " + s.name + " from your shelf?")
-                          ) {
-                            setSongs(songs.filter((v: Song) => v !== s));
-                            if (identity(s) === identity(song)) select(starter);
-                          }
-                        }}
-                      >
-                        <X size={17} />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                {matches.slice(0, visibleSongs).map(songLine)}
                 {matches.length > visibleSongs && (
                   <button
                     onClick={() => setVisibleSongs((count) => count + 40)}
@@ -572,7 +727,17 @@ function App() {
                     Show more · {visibleSongs} of {matches.length} shown
                   </button>
                 )}
+                {!collection.length && (
+                  <div className="emptyState">
+                    <span>
+                      Have a converted song library? Add the file once and
+                      search it here.
+                    </span>
+                    {libraryInput("Add song library")}
+                  </div>
+                )}
               </section>
+              {!query.trim() && recommendedSection()}
             </Online>
           </>
         )}
@@ -652,6 +817,28 @@ function App() {
               }}
             />
           </label>
+        </div>
+        <h3>Song library</h3>
+        <p>
+          {collection.length
+            ? `${entries.filter((e) => e.source === "Collection").length} songs, ${collection.length} parts. The library stays on this device and is not part of the backup.`
+            : "Choose the Strum-Lab-Library.json.gz file made by the PDF converter. It stays in this browser and is never uploaded."}
+        </p>
+        <div className="tools wrap">
+          {libraryInput(
+            collection.length ? "Replace library" : "Choose library",
+          )}
+          {collection.length > 0 && location.hostname !== "127.0.0.1" && (
+            <button
+              onClick={() => {
+                if (!confirm("Remove the song library from this browser?"))
+                  return;
+                removeCollection().then(() => setCollection([]));
+              }}
+            >
+              Remove library
+            </button>
+          )}
         </div>
         <p>
           Using an earlier version? Export its charts and merge the JSON here.

@@ -8,6 +8,8 @@ export type Stroke = {
   index: number;
   accent: boolean;
   spread: number;
+  /** A picked note the hand plays on its way back up. */
+  up?: boolean;
 };
 type Click = { tick: number; accent: boolean; sub: boolean };
 export type Move = { start: number; end: number; index: number };
@@ -46,6 +48,17 @@ export function beatAt(song: Song, tick: number) {
     beat: Math.floor(phase / unit),
     bar: 1 + Math.floor(pos / size),
   };
+}
+// Tick of every bar line, following pickups and meter changes.
+export function barStarts(song: Song, total: number) {
+  const out: number[] = [];
+  for (let t = 0; t < total; ) {
+    const { unit, count, phase } = beatAt(song, t);
+    if (phase === 0) out.push(t);
+    const next = t + unit * count - phase;
+    t = Math.min(next, song.signatures?.find((m) => m.tick > t)?.tick ?? next);
+  }
+  return out;
 }
 export function compile(
   song: Song,
@@ -148,11 +161,31 @@ export function compile(
           ? "d-du-udu"
           : undefined;
     if (!seq || sorted.length === 1) {
+      const marks = e.tech?.split(" ") || [];
+      const dir: Stroke["dir"] = marks.includes("mute")
+        ? "x"
+        : marks.includes("u")
+          ? "u"
+          : marks.includes("d")
+            ? "d"
+            : sorted.length === 1 || e.name === "Stack"
+              ? "p"
+              : "d";
+      let until = end;
+      if (marks.includes("ring")) {
+        // Ring on until the string is played again, for at most four beats.
+        until = e.tick + Math.max(e.duration, 3840);
+        for (let j = index + 1; events[j]?.tick < until; j++)
+          if (events[j].notes.some((n) => sorted.some((m) => m.s === n.s)))
+            until = events[j].tick;
+      } else if (marks.includes("pm"))
+        until = Math.min(end, e.tick + Math.max(120, e.duration * 0.6));
       push(
         e.tick,
-        sorted.length === 1 || e.name === "Stack" ? "p" : "d",
-        sorted,
-        true,
+        dir,
+        dir === "u" ? sorted.slice().reverse() : sorted,
+        !marks.includes("legato") && !(marks.includes("u") && seq == null),
+        until,
       );
       continue;
     }
@@ -179,6 +212,18 @@ export function compile(
     const line = byEvent[index];
     for (let k = 1; k < line.length; k++) line[k - 1].end = line[k].tick;
   }
+  // Fast single notes alternate, as a player's wrist would; the beat is down.
+  strokes.forEach((a, i) => {
+    const last = strokes[i - 1];
+    if (!last || a.dir !== "p" || last.dir !== "p") return;
+    const { phase, unit } = beatAt(song, a.tick);
+    if (
+      phase % unit &&
+      !last.up &&
+      secondsAt(a.tick) - secondsAt(last.tick) < 0.3
+    )
+      a.up = true;
+  });
   for (let t = from; t < to; ) {
     const { unit, phase, count } = beatAt(song, t);
     if (phase % unit === 0)

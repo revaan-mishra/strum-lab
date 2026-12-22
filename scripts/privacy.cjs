@@ -7,7 +7,7 @@ function walk(dir){
  if(e.isSymbolicLink()){blocked.push(file);continue}
  if(e.isDirectory()){if(/ - Strum Lab Import/i.test(e.name)) blocked.push(file); else walk(file);continue}
  if(/(^\.env|\.(mp[34]|wav|m4a|mov|pdf|strum|sqlite.*|blend\d*|csv|zip)$|^(performance|lesson-motion|config)\.js$)/i.test(e.name))blocked.push(file);
- if(/^Strum-Lab-Corpus.*\.json$/i.test(e.name))blocked.push(file);
+ if(/^Strum-Lab-(Corpus|Library).*\.json(\.gz)?$/i.test(e.name))blocked.push(file);
  if(file===path.join('scripts','privacy.cjs'))continue;
  const data=fs.readFileSync(file,'utf8');
  if(/\/Users\/[^/\s]+\/|-----BEGIN [A-Z ]*PRIVATE KEY-----|github_pat_[a-zA-Z0-9_]{25,}|ghp_[a-zA-Z0-9]{30,}|globalThis\.(lessonMotion|guitarCapture)\s*=\s*\{"/.test(data))blocked.push(file)

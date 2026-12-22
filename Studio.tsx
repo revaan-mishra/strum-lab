@@ -18,26 +18,37 @@ import {
   RotateCcw,
   Volume2,
   Timer,
-  ArrowDown,
-  ArrowUp,
-  VolumeX,
-  Waves,
-  Minus,
 } from "lucide-react";
 
 import { soundStroke } from "./preview";
 import { timeline, type Event } from "./engine";
 
-import { ScoreBar, instruction, actionAt } from "./ScoreBar";
+import { Lane } from "./Lane";
 
 import { write, blobDB } from "./storage";
 
 import { quality, identity } from "./engine";
 
-import { compile, scheduler, beatAt, moveInto, clockFor } from "./performance";
+import {
+  compile,
+  scheduler,
+  beatAt,
+  barStarts,
+  moveInto,
+  clockFor,
+  type Stroke,
+} from "./performance";
 
 import { Clip } from "./Clip";
-import { audio, bank, $, fmt, useSaved, tempoOf } from "./shared";
+import { audio, bank, $, useSaved, tempoOf } from "./shared";
+
+// Tell the picking hand what it is swinging toward.
+function aimPick(neck: any, stroke?: Stroke | null) {
+  neck.nextDir = stroke?.dir;
+  neck.nextPickUp = !!stroke?.up;
+  neck.nextRange = stroke && [stroke.hits[0].s, stroke.hits.at(-1)!.s];
+  neck.nextSpacing = stroke?.spread;
+}
 
 export function Studio({
   song,
@@ -51,6 +62,44 @@ export function Studio({
 }: any) {
   const { events: E, sections, total } = memo(() => timeline(song), [song]),
     end = E.length - 1;
+  // The chord a player would name at each step, and where the hand changes next.
+  const { labels, turns, phrases, barOf } = memo(() => {
+    const grip = E.map((e) => e.notes.map((n) => n.s + ":" + n.f).join());
+    const labels = E.map((e) =>
+      e.chord
+        ? e.chord
+        : e.notes.length > 1 && e.name !== "Stack"
+          ? e.name
+          : e.over || "",
+    );
+    // turns[i]: the next step with different notes. Rests are passed over.
+    const turns: number[] = Array(E.length).fill(-1);
+    let ahead = -1;
+    for (let i = E.length - 1; i >= 0; i--) {
+      turns[i] =
+        ahead < 0 ? -1 : grip[ahead] === grip[i] ? turns[ahead] : ahead;
+      if (E[i].notes.length) ahead = i;
+    }
+    const starts = barStarts(song, total);
+    let bar = 0;
+    const barOf = E.map((e) => {
+      while (bar + 1 < starts.length && starts[bar + 1] <= e.tick) bar++;
+      return bar + 1;
+    });
+    const byBar = new Map<number, Event[]>();
+    E.forEach((e, i) => {
+      if (e.notes.length === 1)
+        byBar.set(barOf[i], [...(byBar.get(barOf[i]) || []), e]);
+    });
+    return {
+      labels,
+      turns,
+      barOf,
+      phrases: E.map((e, i) =>
+        e.notes.length === 1 ? byBar.get(barOf[i]) : undefined,
+      ),
+    };
+  }, [song, E, total]);
   const [lo, L] = state(initial.lo ?? 0),
     [hi, H] = state(initial.hi ?? end),
     [loop, Loop] = state(!!initial.loop),
@@ -78,7 +127,7 @@ export function Studio({
     [inputs, devices] = state<any[]>([]),
     [device, D] = useSaved("sl-device", ""),
     [take, result] = state<any>(),
-    [elapsed, clock] = state(0),
+    [, clock] = state(0),
     [laps, round] = state(0),
     [meter, level] = state(0),
     [offset, align] = state(back?.offset ?? song.offset ?? 0),
@@ -104,6 +153,10 @@ export function Studio({
     r = rt.current,
     ev = E[idx],
     next = idx === hi ? (loop ? E[lo] : undefined) : E[idx + 1],
+    goalOf = (i: number) =>
+      turns[i] >= 0 && turns[i] <= hi ? turns[i] : loop && lo < i ? lo : -1,
+    goal = goalOf(idx),
+    destination = E[goal],
     bpm = (song.speed * speed) / 100,
     seconds = 60 / bpm,
     hide = false;
@@ -193,19 +246,10 @@ export function Studio({
     n.still = still;
     n.hands = hands;
     n.cues = cues && !hide;
+    n.aim(destination, phrases[idx]);
     if (!n.transport || n.last !== ev) n.set(ev, next);
     else n.dirty = true;
-  }, [idx, zoom, hands, flat, still, mode, laps, hi, loop, cues, hide]);
-  React.useLayoutEffect(() => {
-    const bar = $("tab" + idx),
-      rail = bar?.parentElement;
-    if (!rail) return;
-    const pos =
-      bar.offsetLeft +
-      bar.offsetWidth *
-        Math.min(1, Math.max(0, (tick - ev.tick) / ev.duration));
-    rail.scrollLeft = pos - rail.clientWidth * 0.25;
-  }, [tick, idx, ev, playing]);
+  }, [idx, zoom, hands, flat, still, mode, laps, lo, hi, loop, cues, hide]);
   effect(() => {
     let url = "",
       gone = false;
@@ -303,6 +347,7 @@ export function Studio({
       r.neck.hitRange = null;
       r.neck.strokeTime = 0;
       r.neck.returnZ = null;
+      r.neck.approach(0);
       r.neck.cueEvent = null;
       r.neck.dirty = true;
       r.neck.render();
@@ -494,6 +539,15 @@ export function Studio({
           if (time < 0) {
             if (capture || lead)
               hint("Count in · " + Math.ceil(-time / seconds));
+            // The picking hand swings in, so the first strum has a wind-up.
+            const n = r.neck;
+            if (n && !r.flat && !r.hidden && !n.still && strokes[0]) {
+              n.strokeTime = 0;
+              n.countIn = -time;
+              aimPick(n, strokes[0]);
+              n.dirty = true;
+              n.render();
+            }
           } else {
             if ((lead || capture) && which === -1) hint("");
             const lap = Math.floor(time / score.span);
@@ -520,7 +574,9 @@ export function Studio({
             r.cursor = t;
             const n = r.neck;
             if (n && !r.flat && !r.hidden) {
+              const aim = goalOf(i);
               if (n.last !== E[i]) {
+                n.aim(E[aim], phrases[i]);
                 n.set(
                   E[i],
                   i === hi ? (repeat ? E[first] : null) : E[i + 1],
@@ -529,8 +585,12 @@ export function Studio({
                 n.rig.phase = 1;
                 n.rig.player.move(1);
               }
+              // Rings close on the next notes during the last beat before them.
+              if (n.cues && aim > i)
+                n.approach(1 - (E[aim].tick - t) / beatAt(song, t).unit);
               if (a) {
                 n.dir = a.dir;
+                n.pickUp = !!a.up;
                 n.hitRange = [a.hits[0].s, a.hits.at(-1)!.s];
                 n.hitStrings = a.hits.map((note) => note.s);
                 n.strikeSpacing = a.spread;
@@ -540,7 +600,7 @@ export function Studio({
                   (!strokes[which + 1] && following
                     ? secondsAt(following.tick) - secondsAt(from)
                     : 0);
-                n.nextDir = following?.dir;
+                aimPick(n, following);
                 n.returnZ = following ? n.z(following.hits[0].s) : null;
                 n.strokeTime =
                   performance.now() - (secondsAt(t) - secondsAt(a.tick)) * 1000;
@@ -685,7 +745,6 @@ export function Studio({
         .requestFullscreen?.()
         .catch(() => say("Fullscreen unavailable in this browser."));
   }
-  const drag = ref<any>({}).current;
   const selectBar = React.useCallback(
     (i: number, other?: number) => {
       if (other === undefined && i >= lo && i <= hi) {
@@ -724,11 +783,30 @@ export function Studio({
       record,
     ],
   );
-  const inChange = loop && hi - lo === 1;
+  // A chord change is two grips. For single notes it is this bar and the next.
+  const changeRange = (i: number): [number, number] => {
+    if (E[i].notes.length > 1)
+      return [i, turns[i] > i ? turns[i] : Math.min(end, i + 1)];
+    const last = barOf.findLastIndex((b) => b <= barOf[i] + 1);
+    return [barOf.indexOf(barOf[i]), Math.max(i, last)];
+  };
+  const inChange =
+    loop &&
+    hi > lo &&
+    String(changeRange(lo)) === String([lo, hi]) &&
+    !(lo === 0 && hi === end);
+  const section = sections.find((s) => s.start <= idx && s.end >= idx)?.name;
+  // Chord names ahead, one per change, never one per note.
+  const ahead: string[] = [];
+  for (let i = idx + 1, last = labels[idx]; i <= hi && ahead.length < 3; i++) {
+    if (!labels[i] || labels[i] === last) continue;
+    ahead.push((last = labels[i]));
+  }
   function changeLoop() {
     if (!inChange) {
       r.lead = true;
-      selectBar(Math.min(end, idx + 1), idx);
+      const [from, to] = changeRange(idx);
+      selectBar(to, from);
       return;
     }
     stop();
@@ -819,6 +897,22 @@ export function Studio({
               Rhythm only
             </button>
           )}
+          {(goal >= 0 || inChange) && (
+            <button aria-pressed={inChange} onClick={changeLoop}>
+              <Repeat2 size={15} />
+              {inChange ? "Back to song" : "Loop this change"}
+            </button>
+          )}
+          {inChange && (
+            <button
+              onClick={() => {
+                stop();
+                S(Math.max(50, speed - 10));
+              }}
+            >
+              Slower
+            </button>
+          )}
         </div>
         {E.some((e) => e.notes.length > 1) && (
           <div className="tools">
@@ -859,26 +953,36 @@ export function Studio({
           <span className="count srOnly">
             Count {beat + 1} / {count}
           </span>
-          {!hide && <ActionCue text={actionAt(score.byEvent[idx], tick, ev)} />}
+          {cues && (
+            <span className="cueKey">
+              <span>
+                <i className="now" /> Play now
+              </span>
+              <span>
+                <i className="next" /> Next
+              </span>
+              <span className="fingers">Number on the neck = finger</span>
+            </span>
+          )}
           <div className="rail">
             <i style={{ width: (100 * tick) / total + "%" }} />
           </div>
           <span>
-            {sections.find((s) => s.start <= idx && s.end >= idx)?.name}
+            {section} · Bar {barOf[idx]} of {barOf[end]}
           </span>
         </div>
         <div className="row necktop">
-          <div className="tools">
-            <strong>{hide ? "•" : ev.name}</strong>
-            <ChevronRight size={16} />
-            <div>
-              <small>{hide ? "Playing" : "Up next"}</small>
-              <b>{hide ? fmt(elapsed) : next?.name || "Finish"}</b>
-            </div>
-          </div>
-          <div className="upcoming">
-            {E.slice(idx + 2, Math.min(idx + 4, hi + 1)).map((item, i) => (
-              <span key={i}> ›　{item.name}</span>
+          <div className="chordNow">
+            {labels[idx] ? (
+              <strong>{labels[idx]}</strong>
+            ) : (
+              <strong className="sectionNow">{section}</strong>
+            )}
+            {ahead.map((name, i) => (
+              <React.Fragment key={i}>
+                <ChevronRight size={17} aria-hidden />
+                <b className={i ? "" : "first"}>{name}</b>
+              </React.Fragment>
             ))}
           </div>
           <div className="pulse">
@@ -928,72 +1032,29 @@ export function Studio({
             {hide ? (
               <h2>Trust your rhythm.</h2>
             ) : (
-              <ChordChart event={ev} left={left} />
+              <ChordChart
+                event={ev}
+                next={cues ? destination : undefined}
+                left={left}
+              />
             )}
           </div>
         )}
         <div id="stringGuide" className="srOnly" role="group" />
-        {!hide && (
-          <div className="moveLine" hidden={mode === "Play Along" && !inChange}>
-            <div className="changeDetails">
-              {ev.notes.some((n) => n.f) &&
-                !GuitarMotion.guide(ev).some((g) => g.finger) && (
-                  <strong>Diagram only</strong>
-                )}
-              {next && cues && ev.name !== next.name && next.notes.length ? (
-                <ChordChange current={ev} destination={next} left={left} />
-              ) : (
-                <span>{instruction(ev, next)}</span>
-              )}
-            </div>
-            {inChange && (
-              <button
-                onClick={() => {
-                  stop();
-                  S(Math.max(50, speed - 10));
-                }}
-              >
-                Slower
-              </button>
-            )}
-            {(idx < end || inChange) && (
-              <button onClick={changeLoop}>
-                <Repeat2 size={16} />
-                {inChange ? "Back to song" : "Loop this change"}
-              </button>
-            )}
-          </div>
-        )}
-        {!hide && ev.tech && <div className="legend">{ev.tech}</div>}
-        {!hide && (
-          <div className="lane">
-            {(score.byEvent[idx].some((a) => a.dir === "p") ||
-              ev.notes.length < 2 ||
-              song.parts) && (
-              <div className="strings">
-                {[..."eBGDAE"].map((v, i) => (
-                  <span key={i}>{v}</span>
-                ))}
-              </div>
-            )}
-            <div className="tabs">
-              {E.map((e, i) => (
-                <ScoreBar
-                  key={i}
-                  score={score}
-                  event={e}
-                  song={song}
-                  active={idx === i}
-                  tick={idx === i ? tick : 0}
-                  index={i}
-                  dim={i < lo || i > hi}
-                  select={selectBar}
-                  drag={drag}
-                />
-              ))}
-            </div>
-          </div>
-        )}
+        {destination && <ChordChange current={ev} destination={destination} />}
+        <Lane
+          song={song}
+          events={E}
+          total={total}
+          score={score}
+          labels={labels}
+          index={idx}
+          goal={cues ? goal : -1}
+          tick={tick}
+          lo={lo}
+          hi={hi}
+          select={selectBar}
+        />
         <div className="row transport">
           <div className="tools">
             <button
@@ -1067,8 +1128,8 @@ export function Studio({
           </div>
           <div className="tools">
             <aside className="mobileCue">
-              {hide ? "Count" : ev.name + (next ? " → " + next.name : "")} ·{" "}
-              {beat + 1}/{count}
+              {labels[idx]}
+              {ahead[0] ? " → " + ahead[0] : ""} {beat + 1}/{count}
             </aside>
             <span className="muted">
               {Math.round(
@@ -1389,14 +1450,13 @@ export function Studio({
   );
 }
 
-function ChordChange({
+// The neck shows the change with rings. This says the same to screen readers.
+const ChordChange = React.memo(function ChordChange({
   current,
   destination,
-  left,
 }: {
   current: Event;
   destination: Event;
-  left: boolean;
 }) {
   type Contact = { s: number; f: number };
   type Movement = {
@@ -1456,142 +1516,53 @@ function ChordChange({
         return [`Place ${name}`, `on ${label(to)}`];
     }
   };
-  const heldFingers = new Set(
-    movements.filter((move) => move.kind === "keep").map((move) => move.finger),
-  );
   // Do not prescribe a release or movement when the destination has no known fingering.
   const steps = (unassigned.length ? [] : [...movements]).sort(
     (a, b) => order(a.kind) - order(b.kind) || a.finger - b.finger,
   );
   return (
-    <div className="changePreview">
-      <div className="changeCues">
-        <span className="changeName" aria-hidden>
-          {destination.name}
-        </span>
-        <p className="srOnly">
-          <strong>Next · {destination.name}</strong>
-          {current.notes.length
-            ? `Hold ${current.name} through its last attack, then change.`
-            : "Set your fingers during the rest."}
-        </p>
-        <ul className="changeFingers" aria-label="Next chord fingering">
-          {steps.map((move) => {
-            const [action, location] = describe(move);
-            return (
-              <li
-                key={move.finger}
-                data-keep={move.kind === "keep" || undefined}
-                data-release={move.kind === "release" || undefined}
-              >
-                <i className="fingerDot" data-finger={move.finger} aria-hidden>
-                  {move.finger}
-                </i>
-                <span aria-hidden className="changeMark">
-                  {action.split(" ")[0]}
-                </span>
-                <span className="srOnly">
-                  {action}
-                  {location && ` ${location}`}
-                </span>
-              </li>
-            );
-          })}
-          {unassigned.map((note) => (
-            <li key={note.s}>
-              {stringNames[note.s]}, fret {note.f}
-            </li>
-          ))}
-          {!destination.notes.some((note) => note.f) && !steps.length && (
-            <li>Leave the strings open.</li>
-          )}
-        </ul>
-      </div>
-      <ChordChart
-        event={destination}
-        from={current}
-        left={left}
-        heldFingers={heldFingers}
-      />
+    <div className="srOnly">
+      <p>
+        <strong>Next · {destination.name}</strong>
+      </p>
+      <ul aria-label="Next chord fingering">
+        {steps.map((move) => (
+          <li key={move.finger}>{describe(move).filter(Boolean).join(" ")}</li>
+        ))}
+        {unassigned.map((note) => (
+          <li key={note.s}>
+            {stringNames[note.s]}, fret {note.f}
+          </li>
+        ))}
+        {!destination.notes.some((note) => note.f) && !steps.length && (
+          <li>Leave the strings open.</li>
+        )}
+      </ul>
     </div>
   );
-}
-
-const FINGER_COLOR: Record<number, string> = {
-  1: "#8fd3ff",
-  2: "#ffd27a",
-  3: "#ff9fbd",
-  4: "#b9f0a0",
-};
-
-function ActionCue({ text }: { text: string }) {
-  const kind = text.startsWith("↓")
-    ? "down"
-    : text.startsWith("↑")
-      ? "up"
-      : text.startsWith("Pick")
-        ? "pick"
-        : text === "Mute"
-          ? "mute"
-          : text === "Let ring"
-            ? "ring"
-            : text === "Rest"
-              ? "rest"
-              : "hold";
-  const letters =
-    kind === "pick"
-      ? text
-          .slice(5)
-          .split(" + ")
-          .map((n) => (n === "low E" ? "E" : n === "high E" ? "e" : n))
-      : [];
-  return (
-    <span className="action cue" data-cue={kind} role="img" aria-label={text}>
-      {kind === "down" && <ArrowDown size={22} strokeWidth={3} />}
-      {kind === "up" && <ArrowUp size={22} strokeWidth={3} />}
-      {kind === "mute" && <VolumeX size={20} />}
-      {kind === "ring" && <Waves size={20} />}
-      {kind === "rest" && <Minus size={20} />}
-      {kind === "hold" && <Pause size={18} />}
-      {letters.map((l, i) => (
-        <b key={i}>{l}</b>
-      ))}
-    </span>
-  );
-}
+});
 
 function ChordChart({
   event,
-  from,
+  next,
   left,
-  heldFingers,
 }: {
   event: Event;
-  from?: Event;
+  next?: Event;
   left: boolean;
-  heldFingers?: Set<number>;
 }) {
-  const notes = event.notes.filter((n: any) => n.f > 0).map((n: any) => n.f);
-  const base = Math.max(
-    1,
-    Math.min(1e3, ...notes) > 4 && notes.length ? Math.min(...notes) : 1,
-  );
-  const rows = Math.max(4, ...notes.map((n: number) => n - base + 1));
-  const guide = GuitarMotion.guide(event);
-  // Where each finger is now, so moves can be drawn as arrows.
-  const origin = new Map<number, { x: number; y: number }>();
-  if (from) {
-    const now = GuitarMotion.guide(from);
-    from.notes.forEach((n: any) => {
-      const finger = Number(now[n.s]?.finger) || 0;
-      if (n.f > 0 && finger)
-        origin.set(finger, {
-          x: 45 + (left ? 5 - n.s : n.s) * 40,
-          y: 65 + 36 * Math.min(rows - 1, Math.max(0, n.f - base)),
-        });
-    });
-  }
-  const xFor = (s: number) => 45 + (left ? 5 - s : s) * 40;
+  const frets = (e?: Event) =>
+    e ? e.notes.filter((n) => n.f > 0).map((n) => n.f) : [];
+  const now = frets(event),
+    both = [...now, ...frets(next)];
+  const fits = both.length && Math.max(...both) - Math.min(...both) < 7;
+  const shown = fits || !now.length ? both : now;
+  const base = Math.max(...shown, 0) > 5 ? Math.min(...shown) : 1;
+  const rows = Math.max(4, ...shown.map((f) => f - base + 1));
+  const guide = GuitarMotion.guide(event),
+    ahead = next && GuitarMotion.guide(next);
+  const xFor = (s: number) => 45 + (left ? 5 - s : s) * 40,
+    yFor = (f: number) => 65 + 36 * (f - base);
   const barres = [1, 2, 3, 4].flatMap((finger) => {
     const contacts = event.notes.filter(
       (note) => note.f > 0 && Number(guide[note.s].finger) === finger,
@@ -1611,7 +1582,7 @@ function ChordChart({
   return (
     <svg
       viewBox={`0 0 290 ${88 + rows * 36}`}
-      aria-label={`${heldFingers ? "Next chord" : "Chord"} diagram for ${event.name}. Empty circles are open strings, crosses are skipped strings.`}
+      aria-label={`Chord diagram for ${event.name}${next ? `, with ${next.name} outlined next` : ""}. Empty circles are open strings, crosses are skipped strings.`}
       role="img"
     >
       {Array.from({ length: rows + 1 }, (_, j) => (
@@ -1628,112 +1599,70 @@ function ChordChart({
           )}
         </g>
       ))}
-      {barres.map(({ finger, fret, from, to }) => {
-        const y = 65 + 36 * (fret - base);
+      {guide.map((g: any, s: number) => {
+        const n = event.notes.find((n) => n.s === s);
         return (
-          <path
-            key={finger}
-            data-barre={finger}
-            d={`M${from} ${y}H${to}`}
-            stroke={heldFingers?.has(finger) ? "#b6e7cf" : FINGER_COLOR[finger]}
-            strokeWidth="14"
-            strokeLinecap="round"
-            opacity=".72"
-          >
-            <title>
-              Finger {finger} barre, fret {fret}
-            </title>
-          </path>
-        );
-      })}
-      {guide.map((g: any, i: number) => {
-        const f = Number(g.finger) || 0,
-          n = event.notes.find((n: any) => n.s === i),
-          a = origin.get(f);
-        if (
-          !from ||
-          !f ||
-          !n ||
-          n.f <= 0 ||
-          !a ||
-          heldFingers?.has(f) ||
-          barres.some((bar) => bar.finger === f)
-        )
-          return null;
-        const x = 45 + (left ? 5 - i : i) * 40,
-          y = 65 + 36 * (n.f - base),
-          dx = x - a.x,
-          dy = y - a.y,
-          len = Math.hypot(dx, dy);
-        if (len < 4) return null;
-        const ux = dx / len,
-          uy = dy / len;
-        return (
-          <g key={"move" + i} stroke={FINGER_COLOR[f]} fill="none">
-            <circle
-              cx={a.x}
-              cy={a.y}
-              r="11"
-              strokeDasharray="3 3"
-              strokeWidth="2"
-              opacity=".7"
-            />
-            <path
-              d={`M${a.x + ux * 12} ${a.y + uy * 12}L${x - ux * 20} ${y - uy * 20}`}
-              strokeWidth="3.5"
-              strokeLinecap="round"
-            />
-            <path
-              d={`M${x - ux * 16} ${y - uy * 16}l${-ux * 9 - uy * 6} ${-uy * 9 + ux * 6}l${uy * 12} ${-ux * 12}z`}
-              fill={FINGER_COLOR[f]}
-              strokeWidth="1"
-              strokeLinejoin="round"
-            />
-          </g>
-        );
-      })}
-      {guide.map((g: any, i: number) => {
-        const x = 45 + (left ? 5 - i : i) * 40,
-          n = event.notes.find((n: any) => n.s === i),
-          y = 65 + 36 * ((n?.f || base) - base);
-        return (
-          <g key={i}>
+          <g key={s}>
             <title>
               {g.string} · {g.action} {g.detail}
             </title>
             <path
               stroke="#ccc6bc"
-              strokeWidth={3 - i * 0.4}
-              d={`M${x} 47v${rows * 36}`}
+              strokeWidth={3 - s * 0.4}
+              d={`M${xFor(s)} 47v${rows * 36}`}
             />
-            <text x={x} y={32}>
+            <text x={xFor(s)} y={32}>
               {n?.f ? "" : n ? "○" : "×"}
             </text>
-            {n && n.f > 0 && (
-              <>
-                <circle
-                  cx={x}
-                  cy={y}
-                  r="14"
-                  fill={
-                    heldFingers?.has(Number(g.finger))
-                      ? "#b6e7cf"
-                      : heldFingers
-                        ? FINGER_COLOR[Number(g.finger)] || "#ffcf90"
-                        : "#ffcf90"
-                  }
-                />
-                <text x={x} y={y + 5} fill="#191815">
-                  {g.finger || ""}
-                </text>
-              </>
-            )}
-            <text x={x} y={73 + rows * 36}>
-              {Music.strings[i]}
+            <text x={xFor(s)} y={73 + rows * 36}>
+              {Music.strings[s]}
             </text>
           </g>
         );
       })}
+      {barres.map(({ finger, fret, from, to }) => (
+        <path
+          key={finger}
+          data-barre={finger}
+          d={`M${from} ${yFor(fret)}H${to}`}
+          stroke="#ffc45e"
+          strokeWidth="14"
+          strokeLinecap="round"
+          opacity=".6"
+        />
+      ))}
+      {next?.notes
+        .filter((n) => n.f >= base && n.f < base + rows)
+        .map((n) => {
+          const held = event.notes.some((m) => m.s === n.s && m.f === n.f);
+          return (
+            <g key={"next" + n.s} data-next={held ? "held" : "move"}>
+              <circle
+                cx={xFor(n.s)}
+                cy={yFor(n.f)}
+                r={held ? 18 : 13}
+                fill={held ? "none" : "#14251cd9"}
+                stroke="#7ee2b1"
+                strokeWidth="3"
+              />
+              {!held && (
+                <text x={xFor(n.s)} y={yFor(n.f) + 5} fill="#a5f0cb">
+                  {ahead?.[n.s].finger || ""}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      {event.notes
+        .filter((n) => n.f > 0)
+        .map((n) => (
+          <g key={"now" + n.s}>
+            <circle cx={xFor(n.s)} cy={yFor(n.f)} r="14" fill="#ffc45e" />
+            <text x={xFor(n.s)} y={yFor(n.f) + 5} fill="#191815">
+              {guide[n.s].finger || ""}
+            </text>
+          </g>
+        ))}
     </svg>
   );
 }

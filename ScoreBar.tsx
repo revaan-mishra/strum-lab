@@ -2,73 +2,67 @@ import React from "react";
 import type { Event, Song } from "./engine";
 import { beatAt, Score, symbol } from "./performance";
 
-export function instruction(now: Event, next?: Event) {
-  if (!now.notes.length) return "Rest. Let the strings go quiet.";
-  if (!next) return "Let the last notes ring, then release.";
-  if (now.name === "Am" && next.name === "C")
-    return "Keep index on B1 and middle on D2. Move ring from G2 to A3.";
-  if (now.name === "D" && next.name === "A")
-    return "Hold D through the last stroke. Line up index, middle and ring on D2, G2 and B2. Start on open A.";
-  if (next.name === now.name) return "Keep your grip and follow the count.";
-  if (next.name === "D") return "Start on open D. Skip low E and A.";
-  if (next.name === "Em")
-    return "Index on A2, middle on D2. Start on low E and play all six strings.";
-  if (next.name === "C")
-    return "Ring on A3, middle on D2, index on B1. Skip low E.";
-  if (next.name === "F")
-    return "Lay index across fret 1. Ring on A3, pinky on D3, middle on G2.";
-  if (!next.notes.length) return "Release pressure for the rest.";
+type Line = Score["byEvent"][number];
+const PIXELS_PER_BEAT = 104;
 
-  const guide = GuitarMotion.guide(next);
-  const n = next.notes[0],
-    g = guide[n.s];
-  const tip = n.f
-    ? (g.detail ? g.detail + " on " : "") + g.string + ", fret " + n.f
-    : "open " + g.string;
-  return (
-    "Start " +
-    next.name +
-    " on " +
-    tip +
-    (n.s > 0
-      ? ". Skip " + n.s + (n.s === 1 ? " bass string." : " bass strings.")
-      : ".")
+// A strummed chord shows arrows. Everything else shows numbers on six lines.
+export const isStrummed = (song: Song, e: Event, line: Line) =>
+  e.notes.length > 1 &&
+  (e.name !== "Stack" || (!!e.chord && line.length > 1)) &&
+  !line.some((a) => a.dir === "p") &&
+  (!song.parts ||
+    !song.parts.some((bar) => bar.some((a) => a.dir === "p")) ||
+    line.length > 1);
+export const barWidth = (song: Song, e: Event, line: Line) =>
+  Math.round(
+    isStrummed(song, e, line)
+      ? Math.max(76, e.beats * PIXELS_PER_BEAT, 34 * line.length)
+      : Math.max(30, e.beats * PIXELS_PER_BEAT, 26 * line.length),
   );
-}
+
+const marks: [RegExp, string, string][] = [
+  [/bend/, "bend", "↗"],
+  [/slide/, "slide", "/"],
+  [/legato|hammer|pull/, "hammer-on or pull-off", "⌒"],
+  [/vibrato/, "vibrato", "∿"],
+  [/\bpm\b|palm/, "palm mute", "PM"],
+];
+
 export const ScoreBar = React.memo(function ScoreBar({
   song,
   event: e,
-  score,
+  line,
   index: i,
   active,
+  next,
   tick,
   dim,
+  label,
+  bars,
+  width,
   select,
   drag,
 }: {
   song: Song;
   event: Event;
-  score: Score;
+  line: Line;
   index: number;
   active: boolean;
+  next: boolean;
   tick: number;
   dim: boolean;
+  label: string;
+  bars?: { at: number; number: number }[];
+  width: number;
   select: (i: number, range?: number) => void;
   drag: { start?: number; ignore?: boolean };
 }) {
-  const line = score.byEvent[i],
-    { unit, phase } = beatAt(song, e.tick);
+  const { unit, phase } = beatAt(song, e.tick);
   const step = unit >= 960 ? unit / 2 : unit;
   const position = (t: number) => ({
     left: (100 * (t - e.tick)) / e.duration + "%",
   });
-  const rhythm =
-    e.notes.length > 1 &&
-    e.name !== "Stack" &&
-    !line.some((a) => a.dir === "p") &&
-    (!song.parts ||
-      !song.parts.some((bar) => bar.some((a) => a.dir === "p")) ||
-      line.length > 1);
+  const rhythm = isStrummed(song, e, line);
   const counts = [],
     ghosts = [];
   const activeTicks = new Set(line.map((a) => a.tick));
@@ -81,13 +75,17 @@ export const ScoreBar = React.memo(function ScoreBar({
         </span>,
       );
     counts.push(
-      <span key={j} style={position(e.tick + j)}>
+      <span
+        key={j}
+        className={b.phase % unit ? "" : "beat"}
+        style={position(e.tick + j)}
+      >
         {b.phase % unit ? "&" : b.beat + 1}
       </span>,
     );
   }
-  const slots = new Map(line.map((a) => [a.tick, a]));
-  const label = Array.from(slots.values()).map((a) =>
+  const techniques = marks.filter(([find]) => find.test(e.tech || ""));
+  const spoken = line.map((a) =>
     a.dir === "p"
       ? "pick string " + symbol(a)
       : a.dir === "u"
@@ -100,19 +98,19 @@ export const ScoreBar = React.memo(function ScoreBar({
     <button
       id={"tab" + i}
       aria-current={active ? "step" : undefined}
-      aria-label={
-        e.name +
-        ", step " +
-        (i + 1) +
-        ", " +
-        (label.join(", ") || (e.notes.length ? "hold" : "rest"))
-      }
+      aria-label={[
+        label || e.name,
+        "step " + (i + 1),
+        spoken.join(", ") || (e.notes.length ? "hold" : "rest"),
+        ...techniques.map(([, name]) => name),
+      ].join(", ")}
       className={
-        "tab scoreBar " + (active ? "selected " : "") + (dim ? "dim" : "")
+        "tab scoreBar " +
+        (active ? "selected " : "") +
+        (next ? "upNext " : "") +
+        (dim ? "dim" : "")
       }
-      style={{
-        minWidth: Math.max(76, e.beats * 104, 34 * slots.size),
-      }}
+      style={{ width }}
       onPointerDown={(ev) => {
         drag.start = i;
         drag.ignore = false;
@@ -131,7 +129,12 @@ export const ScoreBar = React.memo(function ScoreBar({
         drag.ignore = false;
       }}
     >
-      <b>{e.name}</b>
+      {bars?.map((bar) => (
+        <i className="barLine" key={bar.number} style={position(bar.at)}>
+          <small>{bar.number}</small>
+        </i>
+      ))}
+      {label && <b>{label}</b>}
       {rhythm ? (
         <section className="rhythmSlots">
           <em>
@@ -158,33 +161,27 @@ export const ScoreBar = React.memo(function ScoreBar({
               {line.map((a, k) => {
                 const hit = a.hits.find((n) => n.s === s);
                 return hit ? (
-                  <span key={k} style={position(a.tick)}>
+                  <span
+                    key={k}
+                    className={
+                      active && a.tick <= tick && tick < a.end ? "sounding" : ""
+                    }
+                    style={position(a.tick)}
+                  >
                     {a.dir === "x" ? "×" : hit.f}
                   </span>
                 ) : null;
               })}
             </div>
           ))}
-          {!slots.size && <small>{e.notes.length ? "Hold" : "Rest"}</small>}
+          {techniques.length > 0 && (
+            <small className="technique" aria-hidden>
+              {techniques.map(([, , mark]) => mark).join(" ")}
+            </small>
+          )}
           <em className="counts">{counts}</em>
         </section>
       )}
     </button>
   );
 });
-export function actionAt(line: Score["strokes"], tick: number, event: Event) {
-  if (!event.notes.length) return "Rest";
-  const a = line.findLast((a) => a.tick <= tick);
-  if (!a || a.end <= tick) return "Hold";
-  if (tick - a.tick > 320) return "Let ring";
-  return a.dir === "p"
-    ? "Pick " +
-        a.hits
-          .map((n) => ["low E", "A", "D", "G", "B", "high E"][n.s])
-          .join(" + ")
-    : a.dir === "u"
-      ? "↑ Up"
-      : a.dir === "x"
-        ? "Mute"
-        : "↓ Down";
-}

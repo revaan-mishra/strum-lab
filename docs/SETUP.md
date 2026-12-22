@@ -40,20 +40,18 @@ For macOS text recognition, install the Xcode command line tools and run `swiftc
 
 ## Convert a private PDF collection
 
-On macOS with Python 3 and Poppler installed, double-click [corpus-import.command](../scripts/corpus-import.command) in Finder. The launcher reads `~/Downloads/Guitar Tabs Corpus` by default. You can also run it from a terminal with a different folder.
+Double-click [corpus-import.command](../scripts/corpus-import.command) in Finder, or run the converter from a terminal. It reads `~/Downloads/Guitar Tabs Corpus` by default.
 
 ```sh
-brew install poppler
+python3 -m pip install pymupdf
 python3 scripts/corpus.py
 # Or specify another folder
-python3 scripts/corpus.py "$HOME/Downloads/Guitar Tabs Corpus" --output "$HOME/Documents/Strum Lab Import"
+python3 scripts/corpus.py "$HOME/Documents/My tabs" --output "$HOME/Documents/Strum Lab Import"
 ```
 
-The original PDFs stay in place. The tool creates a new private output directory with an extracted-text archive, importable charts and a per-file review report. It refuses to overwrite an existing output directory. For image-only documents, optionally install local OCRmyPDF and add `--ocr`. OCR results still need review.
+The PDFs stay as they are. The local server then finds the library by itself. For a different output folder, launch with `STRUM_CORPUS="$HOME/Documents/Strum Lab Import/Strum-Lab-Library.json.gz" python3 server.py --open`.
 
-Once converted, search the whole local collection from Home or Songs with the local server running. For a different output directory, launch with `STRUM_CORPUS="$HOME/Documents/Strum Lab Import/Strum-Lab-Corpus.json" python3 server.py --open`.
-
-See the [PDF corpus guide](CORPUS.md) for what can be converted and how to add the charts to the online player.
+See the [PDF collection guide](CORPUS.md) for what can be converted and how to use the library in the online player.
 
 ## Check changes
 

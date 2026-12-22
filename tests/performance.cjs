@@ -234,18 +234,24 @@ test("MusicXML preserves a 6/8 pickup, rest, and written tempo change", async ()
   closeTo(score.tickAt(score.secondsAt(1.5 * beat)), 1.5 * beat);
 });
 
-test("the complete syncopated pickup study preserves all seven pickups and the ending chord", () => {
+test("the complete syncopated pickup study keeps a pickup in every bar up to the ending chord", () => {
   const song = catalog.find(({ name }) => name === "Syncopated pickups");
   const { events, total } = timeline(song);
   const score = compile(song, events);
 
   assert.deepEqual(
     events.map(({ name }) => name),
-    ["D", "A", "Em", "G", "D", "A", "Em", "D"],
+    (
+      "D A Em G " +
+      "D A Em G D A G G " +
+      "Em G D A Em G A A " +
+      "D A Em G D A G G " +
+      "Em G A D"
+    ).split(" "),
   );
-  assert.equal(total, 32 * beat);
+  assert.equal(total, 128 * beat);
   for (const [bar, event] of events.entries()) {
-    const expectedBeats = bar === 7 ? [0] : [0, 1.5, 2, 3.5];
+    const expectedBeats = bar === 31 ? [0] : [0, 1.5, 2, 3.5];
     const strokes = score.strokes.filter(({ index }) => index === bar);
     assert.deepEqual(
       strokes.map(({ tick }) => tick),
@@ -253,7 +259,7 @@ test("the complete syncopated pickup study preserves all seven pickups and the e
     );
     assert.deepEqual(
       strokes.map(({ dir }) => dir),
-      bar === 7 ? ["d"] : ["d", "u", "d", "u"],
+      bar === 31 ? ["d"] : ["d", "u", "d", "u"],
     );
     for (const { dir, hits } of strokes) {
       const strings = event.notes.map(({ s }) => s);
@@ -273,8 +279,9 @@ test("the complete syncopated pickup study preserves all seven pickups and the e
 test("Ode to Joy schedules every written pluck and release at 50%, 75%, and 100% speed", () => {
   const song = catalog.find(({ name }) => name === "Ode to Joy");
   const { events, total } = timeline(song);
-  assert.equal(events.length, 30);
-  assert.equal(total, 32 * beat);
+  // Six four-bar phrases: A A' B A' B A'.
+  assert.equal(events.length, 15 + 15 + 17 + 15 + 17 + 15);
+  assert.equal(total, 96 * beat);
   for (const rate of [0.5, 0.75, 1]) {
     const score = compile(song, events, "Score", 0, total, rate);
     const origin = 0.5;
@@ -292,7 +299,7 @@ test("Ode to Joy schedules every written pluck and release at 50%, 75%, and 100%
       advance(now);
     }
 
-    assert.equal(hits.length, 30);
+    assert.equal(hits.length, events.length);
     for (const [index, event] of events.entries()) {
       const { stroke, time, until } = hits[index];
       assert.equal(stroke.dir, "p");
@@ -300,7 +307,7 @@ test("Ode to Joy schedules every written pluck and release at 50%, 75%, and 100%
       closeTo(time, origin + (event.tick / beat) * secondsPerBeat);
       closeTo(until, time + (event.duration / beat) * secondsPerBeat);
     }
-    assert.equal(clicks.length, 32);
+    assert.equal(clicks.length, 96);
     for (const [index, { click, time }] of clicks.entries()) {
       assert.equal(click.tick, index * beat);
       assert.equal(click.accent, index % 4 === 0);
@@ -372,33 +379,34 @@ test("traditional practice arrangements keep phrase timing through the full endi
   const studies = [
     {
       name: "Amazing Grace — melody",
-      totalBeats: 48,
+      totalBeats: 96,
       pickup: 1,
       bar: 3,
       clickUnit: 1,
-      restBeats: [23, 47],
-      strokes: 32,
-      ending: [43, 47, "p", 55],
+      restBeats: [23, 47, 71, 95],
+      strokes: 64,
+      ending: [91, 95, "p", 55],
     },
     {
       name: "Greensleeves",
-      totalBeats: 48,
+      totalBeats: 96,
       pickup: 0,
       bar: 3,
       clickUnit: 0.5,
-      restBeats: [11.5, 23.5],
-      strokes: 89,
-      ending: [45, 48, "d", 45],
+      restBeats: [11.5, 23.5, 59.5, 71.5],
+      // The first time through ends with six picked notes, the last with a strum.
+      strokes: 94 + 89,
+      ending: [93, 96, "d", 45],
     },
     {
       name: "When the Saints Go Marching In",
-      totalBeats: 63,
+      totalBeats: 127,
       pickup: 3,
       bar: 4,
       clickUnit: 1,
-      restBeats: [7, 15, 31, 47],
-      strokes: 31,
-      ending: [59, 63, "p", 60],
+      restBeats: [7, 15, 31, 47, 63, 71, 79, 95, 111],
+      strokes: 66,
+      ending: [123, 127, "p", 60],
     },
   ];
   for (const study of studies) {
@@ -472,18 +480,18 @@ test("Apocalypse opens as a capo-five chord loop with a suggested strum", () => 
   const { events, total } = timeline(song);
   assert.deepEqual(
     events.map(({ name }) => name),
-    ["C", "Am", "Em", "G6"],
+    Array(8).fill(["C", "Am", "Em", "G6"]).flat(),
   );
   assert.deepEqual(
     events.at(-1).notes.map(({ m }) => m),
     [48, 52, 55, 60, 64, 69],
   );
-  assert.equal(total, 16 * beat);
+  assert.equal(total, 128 * beat);
   const score = compile(song, events);
   assert.deepEqual(
     score.strokes
-      .filter(({ index }) => index === 3)
-      .map(({ tick, dir }) => [tick / beat - 12, dir]),
+      .filter(({ index }) => index === 7)
+      .map(({ tick, dir }) => [tick / beat - 28, dir]),
     [
       [0, "d"],
       [1, "d"],
@@ -493,4 +501,46 @@ test("Apocalypse opens as a capo-five chord loop with a suggested strum", () => 
       [3.5, "u"],
     ],
   );
+});
+
+test("collection charts keep printed chords, techniques and string tunings", () => {
+  const song = arrangement(
+    "[Riff]\n{c:Am}5:0/1~ring {artist: ignored}4:2/1~slide~pm 3:2+2:1/1~u -/1 | {c:G/B}5:2/1~mute 5:0/3",
+    { offsets: [-1, -1, -1, -1, -1, -1] },
+  );
+  const { events } = timeline(song);
+  assert.deepEqual(
+    events.map(({ chord }) => chord),
+    ["Am", undefined, undefined, undefined, "G/B", undefined],
+  );
+  assert.deepEqual(
+    events.map(({ over }) => over),
+    ["Am", "Am", "Am", "Am", "G/B", "G/B"],
+  );
+  assert.equal(events[0].notes[0].m, 44);
+  assert.equal(events[1].tech, "slide pm");
+  const { strokes } = compile(song, events);
+  assert.deepEqual(
+    strokes.map(({ dir }) => dir),
+    ["p", "p", "u", "x", "p"],
+  );
+  // The open A rings until the A string is used again; the muted note is short.
+  assert.equal(strokes[0].end, 4 * beat);
+  assert.ok(strokes[1].end < 2 * beat);
+  assert.throws(() => timeline({ ...song, offsets: [0, 0] }));
+});
+
+test("fingers, hand position and camera stay put while a phrase fits one position", () => {
+  const { events } = timeline(
+    arrangement("1:5 1:8 2:5 2:7 1:5 1:0 6:1 1:12 1:15"),
+  );
+  assert.deepEqual(
+    events.map(({ notes }) => notes[0].finger),
+    [1, 4, 1, 3, 1, undefined, 1, 1, 4],
+  );
+  assert.deepEqual(
+    events.map(({ hand }) => hand),
+    [5, 5, 5, 5, 5, 5, 1, 12, 12],
+  );
+  assert.equal(new Set(events.slice(0, 6).map((e) => e.frame.join())).size, 1);
 });

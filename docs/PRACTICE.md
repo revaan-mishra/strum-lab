@@ -20,7 +20,7 @@
 ## Get through a difficult change
 
 1. Select the chord before the difficult one, then **Loop this change**.
-2. Find the fingers marked **Keep**. Leave them planted while you lift or move the others. Follow the arrows to the next grip. A roll changes the contact from a fingertip to the side of a finger or back again.
+2. Look at the neck. Solid gold is what you play now. A green ring is what comes next, with the number of the finger that goes there. A gold dot inside a green ring stays where it is, so leave that finger planted. In the last beat the outer rings close to show when to land. The tab below uses the same two colours.
 3. Slow down until you can play the last attack of the old chord and the first attack of the new one without a pause. Try three clean passes.
 4. Choose **Back to song**. Start a bar earlier and continue past the change. Switch to **Play Along** for a run without the usual next-chord prompts.
 
@@ -52,7 +52,7 @@ For existing music, search by title or artist. Use **Quick import** in the chart
 
 Guitar Pro and MusicXML imports use the first compatible staff. Check repeats, tuning, ornaments and the ending before practising. Keep the original file because editing the chart text resets its attached rhythm and timing map.
 
-Have a folder of song PDFs? The [corpus converter](CORPUS.md) turns compatible pages into private song sketches and creates a review report for the rest. Merge its backup once and search for those songs in the player.
+Have a folder of song PDFs? The [converter](CORPUS.md) turns it into one private library and a report of anything it could not read. Choose the library once in **Settings** and search for those songs in the player.
 
 ## Take your practice with you
 

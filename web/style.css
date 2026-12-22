@@ -2240,24 +2240,6 @@ select {
 .changeHeading {
   margin: 4px 0;
 }
-.changeFingers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  list-style: none;
-  margin: 5px 0;
-  padding: 0;
-}
-.changeFingers li {
-  border: 1px solid #ffffff20;
-  border-radius: 4px;
-  padding: 2px 7px;
-}
-.changeFingers b {
-  color: #ffd398;
-  font-weight: 600;
-}
-
 .songLookup {
   margin: 14px 0 20px;
 }
@@ -2269,32 +2251,6 @@ select {
 }
 .songSources p {
   margin: 14px 0 8px;
-}
-
-.changePreview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-}
-.changePreview svg {
-  display: block;
-  width: clamp(120px, 18vw, 190px);
-  height: auto;
-  fill: #eadfcf;
-  text-anchor: middle;
-  font: 600 17px system-ui;
-}
-.changeFingers li[data-keep] b {
-  color: #b6e7cf;
-}
-.changeFingers li[data-release] .changeMark {
-  color: #d5dcd5;
-}
-.changeFingers li {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
 }
 
 .homeMatches,
@@ -2332,121 +2288,241 @@ select {
   margin-block-start: 8px;
 }
 
-/* Visual change cues: finger dots, stay/move marks and strum glyphs replace sentences. */
-.changeCues {
+/* One code everywhere: solid gold is now, a green ring is next. */
+.cueKey {
+  display: flex;
+  gap: 16px;
+  white-space: nowrap;
+  color: #d9dcd2;
+}
+.cueKey span {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 7px;
+}
+.cueKey .fingers {
+  color: var(--soft);
+}
+.cueKey i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.cueKey .now {
+  background: #ffc45e;
+}
+.cueKey .next {
+  border: 2.5px solid #7ee2b1;
+}
+.chordNow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: #aeb3a8;
+}
+.chordNow b {
+  margin: 0;
+  font-weight: 560;
+  font-size: 22px;
+}
+.chordNow b.first {
+  color: #7ee2b1;
+  font-size: 26px;
+}
+.wide .necktop .chordNow strong {
+  color: #ffc45e;
+}
+.wide .necktop .chordNow .sectionNow {
+  font-size: 24px;
+  letter-spacing: -0.3px;
+  color: #f2ecdf;
+}
+.tag3.usedFret {
+  background: none;
+}
+.lane {
+  --laneHeight: 176px;
+}
+.lane .spacer {
+  flex: none;
+  display: block;
+}
+.lane .scoreBar,
+.lane .scoreBar.selected {
+  border: 0;
+  background: none;
   min-width: 0;
 }
-.changeFingers .fingerDot {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  font: 700 14px/1 system-ui;
-  font-style: normal;
-  color: #191815;
-  background: #ffcf90;
+.lane .scoreBar b {
+  left: 8px;
+  top: 6px;
+  z-index: 3;
+  font-size: 17px;
+  white-space: nowrap;
+  color: #f2ecdf;
 }
-.fingerDot[data-finger="1"] {
-  background: #8fd3ff;
+.lane .scoreBar.selected b {
+  color: #ffc45e;
 }
-.fingerDot[data-finger="2"] {
-  background: #ffd27a;
+.lane .scoreBar.upNext b {
+  color: #7ee2b1;
 }
-.fingerDot[data-finger="3"] {
-  background: #ff9fbd;
+.lane .barLine {
+  position: absolute;
+  top: 30px;
+  bottom: 26px;
+  width: 1px;
+  background: #ffffff52;
+  box-shadow: none;
 }
-.fingerDot[data-finger="4"] {
-  background: #b9f0a0;
+.barLine small {
+  position: absolute;
+  bottom: -24px;
+  left: 14px;
+  font: 11px/16px system-ui;
+  color: #8f978c;
 }
-.changeFingers {
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.changeFingers li {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px 4px 4px;
-  border-radius: 999px;
-}
-.changeFingers li[data-keep] {
-  border-color: #b6e7cf88;
-  background: #b6e7cf1c;
-}
-.changeMark {
-  font-size: 14px;
-  font-weight: 700;
-  color: #ffd398;
-}
-.changeFingers li[data-keep] .changeMark {
-  color: #b6e7cf;
-}
-.studioStrip .action.cue {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 44px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: #ffffff12;
-  color: #ffcf9e;
-}
-.action.cue[data-cue="down"] {
-  background: #ffc68e2e;
-  color: #ffc68e;
-}
-.action.cue[data-cue="up"] {
-  background: #8fd3ff26;
-  color: #8fd3ff;
-}
-.action.cue[data-cue="pick"] b {
-  display: grid;
-  place-items: center;
-  min-width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #ffcf90;
-  color: #191815;
-  font-size: 12px;
-}
-.action.cue[data-cue="hold"],
-.action.cue[data-cue="rest"],
-.action.cue[data-cue="ring"] {
-  color: #aeb7ad;
-}
-.changeName {
-  font-size: 34px;
+.lane .gridNotes div span {
+  padding: 0 4px;
+  min-width: 12px;
+  text-align: center;
+  border-radius: 9px;
+  font-size: 15px;
   font-weight: 600;
-  letter-spacing: -1px;
-  color: #b6e7cf;
-  min-width: 34px;
+  color: #e8e4d8;
+  background: #111511;
 }
-@media (max-width: 650px) {
-  .changeName {
+.lane .scoreBar.selected .gridNotes div span:not(:empty) {
+  background: #ffc45e;
+  color: #201204;
+}
+.lane .scoreBar.upNext .gridNotes div span:not(:empty) {
+  color: #b9f7d8;
+  box-shadow: 0 0 0 2px #7ee2b1;
+}
+.lane .scoreBar.selected .rhythmSlots .accent,
+.lane .scoreBar.selected .rhythmSlots span {
+  color: #ffc45e;
+}
+.lane .scoreBar.selected .rhythmSlots .hit {
+  color: #fff3d9;
+  text-shadow: 0 0 18px #ffc45e;
+}
+.lane .scoreBar.upNext .rhythmSlots em:first-child span {
+  color: #7ee2b1;
+}
+.lane .scoreBar em.counts {
+  top: 107px;
+}
+.lane .scoreBar .counts span,
+.lane .scoreBar.selected .counts span {
+  font-size: 12px;
+  color: #7f877d;
+  background: none;
+}
+.lane .scoreBar .counts .beat {
+  color: #c3c7bb;
+}
+.lane .gridNotes .technique {
+  position: absolute;
+  top: -15px;
+  left: 0;
+  transform: translateX(-50%);
+  font: 600 12px/14px system-ui;
+  color: #cfd3c6;
+  white-space: nowrap;
+}
+.strumLane {
+  --laneHeight: 176px;
+}
+@media (max-width: 850px) {
+  .cueKey .fingers {
     display: none;
   }
-  .changeCues {
-    gap: 6px;
+  .cueKey {
+    gap: 10px;
   }
-  .changeFingers {
-    gap: 4px;
+  .chordNow b:not(.first),
+  .chordNow b.first ~ svg {
+    display: none;
   }
-  .changeFingers li {
-    padding: 3px 5px 3px 3px;
-    gap: 2px;
+}
+
+/* Song list: filters, facts and parts */
+.songLookup {
+  padding: 18px 20px;
+}
+.songLookup h2 {
+  font-size: 24px;
+  letter-spacing: -0.4px;
+}
+.songFilters {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.songFilters button,
+.songFilters select {
+  min-height: 40px;
+}
+.songFilters button:disabled,
+.foot .tools button:disabled {
+  opacity: 0.4;
+}
+.songFilters button small,
+.foot .tools button small {
+  color: var(--soft);
+  font-weight: 500;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.songFilters button.on small,
+.foot .tools button.on small {
+  color: inherit;
+}
+.entry .facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 3px;
+}
+.facts i {
+  font-style: normal;
+}
+.facts i[data-level="Easier"] {
+  color: #b6e7cf;
+}
+.facts i[data-level="Intermediate"] {
+  color: #ffd398;
+}
+.facts i[data-level="Advanced"] {
+  color: #ffab91;
+}
+.partList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 0 12px 58px;
+}
+.partList button {
+  min-height: 34px;
+  padding: 5px 12px;
+  font-size: 13px;
+  border: 1px solid #ffffff21;
+}
+@media (max-width: 650px) {
+  .partList {
+    padding-left: 0;
   }
-  .changeFingers .fingerDot {
-    width: 22px;
-    height: 22px;
-    font-size: 12px;
+}
+@media (max-width: 650px) {
+  .songLookup .find.online > svg {
+    display: none;
   }
-  .changePreview svg {
-    width: 118px;
+  .songLookup .find.online button {
+    padding-inline: 10px;
+    white-space: nowrap;
   }
 }

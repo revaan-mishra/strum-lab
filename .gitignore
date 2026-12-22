@@ -29,6 +29,7 @@ dist/
 # Private PDF corpora and converted song libraries
 *.pdf
 Strum-Lab-Corpus*.json
+Strum-Lab-Library*.json*
 * - Strum Lab Import*/
 
 # Assembled public site

@@ -2,6 +2,17 @@
 
 # What’s new
 
+## 22 December 2026 · Hands that play
+
+- **A continuous strum.** The picking hand winds up, strums, follows through and swings back above the strings between strokes. Fast single notes alternate down and up. The pick still crosses each string when you hear it.
+- **Livelier fretting.** The arm leads a chord change and each finger lifts and lands in its own arc. Held chords breathe, and bends and vibrato push the string sideways.
+- **A clearer picking view.** A new camera angle keeps the pick and thumb visible through the whole strum.
+- **Better light.** Skin shows its creases, shadows follow the fingers on every frame, and strings vibrate after they are struck. Reduced motion turns the extra movement off.
+- **Clearer cues.** Gold marks what to play now and green marks what comes next, on the neck and in the scrolling tab.
+- **Search and filter your collection.** Convert a folder of PDFs with one command, then filter by type, level, tuning and source as you type.
+
+[Convert a PDF collection](docs/CORPUS.md)
+
 ## 22 December 2026 · Your song collection
 
 - **PDF corpus import.** Convert a folder of private chord sheets and plain tabs into searchable arrangements, with duplicate detection, retained page text and a review report.
