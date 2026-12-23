@@ -664,3 +664,66 @@ test("recovery clears every unsounded intermediate string", () => {
       }
     }
 });
+
+test("bare fingers reach every string without a pick, and move without jumps", () => {
+  const plectrum = new THREE.Object3D();
+  plectrum.name = "Plectrum";
+  right.add(plectrum);
+  const apply = player.pick.apply;
+  let posed;
+  player.pick.apply = function (palm, joints, ...rest) {
+    posed = joints;
+    return apply.call(this, palm, joints, ...rest);
+  };
+  try {
+    const plucking = { ...neck, still: false };
+    const pose = (strings, since, until) => {
+      plucking.digits = strings.map((s) => ({ s, since, next: s, until }));
+      player.pluck(plucking, 0);
+      right.updateMatrixWorld(true);
+      return posed.map((c) => c.map((p) => p.clone()));
+    };
+    for (const thumb of [0, 1, 2]) {
+      const joints = pose([thumb, 3, 4, 5], 0, Infinity);
+      assert.equal(plectrum.visible, false);
+      [thumb, 3, 4, 5].forEach((s, i) => {
+        const tip = joints[i][3];
+        near(Math.abs(tip.z - neck.z(s)), 0.03, `digit ${i} on string ${s}`);
+        assert.ok(tip.y > 0.15 && tip.y < 0.4, `digit ${i} height ${tip.y}`);
+      });
+      // Real fingertips are wider than one string space, so they sit staggered.
+      for (let i = 0; i < 3; i++)
+        assert.ok(
+          joints[i][3].distanceTo(joints[i + 1][3]) > 0.7,
+          `digits ${i} and ${i + 1}: ${joints[i][3].distanceTo(joints[i + 1][3])}`,
+        );
+    }
+    let last = null;
+    for (let t = 0; t <= 0.5; t += 0.004) {
+      const now = pose([1, 3, 4, 5], t, 0.5 - t);
+      if (last)
+        now.forEach((c, i) =>
+          assert.ok(c[3].distanceTo(last[i][3]) < 0.09, `digit ${i} at ${t}`),
+        );
+      last = now;
+    }
+    // Changing strings is a movement too, for the thumb most of all.
+    last = null;
+    for (let t = 0; t <= 0.5; t += 0.004) {
+      plucking.digits = [
+        { s: 0, since: t, next: 2, until: 0.5 - t },
+        ...[3, 4, 5].map((s) => ({ s, since: t, next: s, until: 0.5 - t })),
+      ];
+      player.pluck(plucking, 0);
+      const tip = posed[0][3].clone();
+      if (last) assert.ok(tip.distanceTo(last) < 0.09, `thumb jumps at ${t}`);
+      last = tip;
+    }
+    near(Math.abs(last.z - neck.z(2)), 0.04, "thumb arrives on the D string");
+    player.hold(0, 0, 0);
+    assert.equal(plectrum.visible, true);
+  } finally {
+    player.pick.apply = apply;
+    right.remove(plectrum);
+  }
+});

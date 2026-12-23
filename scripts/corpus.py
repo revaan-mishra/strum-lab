@@ -136,27 +136,37 @@ def names(info, stem):
 NOTE = r'[A-Ga-g][#b]?'
 
 
+OPEN_NOTES = {'D': 'D A D F# A D', 'G': 'D G D G B D', 'E': 'E B E G# B E', 'A': 'E A E A C# E'}
+
+
 def tuning(text):
     """Return (label, semitone offsets low to high) from the PDF's tuning note."""
     text = text.replace('½', '1/2').replace('♭', 'b').replace('♯', '#')
+    # '(6)Eb(5)Bb(4)Eb...' numbers the strings from the thickest.
+    text = re.sub(r'\(([1-6])\)\s*', ' ', text)
     first = text.split('|')[0] if re.search(r'gtr|guitar \d|acous|elec', text, re.I) else text
     for chunk in (first, text):
         for m in re.finditer(r'(?<![A-Za-z])(' + NOTE + r'(?:[ ,\-–]*' + NOTE + r'){5})(?![A-Za-z#])', chunk):
             notes = re.findall(NOTE, m[1])
             if len(notes) != 6:
                 continue
-            if re.search(r'high to low', chunk, re.I):
+            def away(names):
+                return [(OPEN[n[0].upper()] + {'#': 1, 'b': -1, '': 0}[n[1:]] - base + 6) % 12 - 6 for n, base in zip(names, STANDARD)]
+            offsets = away(notes)
+            # Prints labelled 'high to low' are often still written low to high.
+            if re.search(r'high to low', chunk, re.I) and sum(map(abs, away(notes[::-1]))) < sum(map(abs, offsets)):
                 notes.reverse()
-            offsets = []
-            for n, base in zip(notes, STANDARD):
-                pitch = OPEN[n[0].upper()] + {'#': 1, 'b': -1, '': 0}[n[1:]]
-                offsets.append((pitch - base + 6) % 12 - 6)
+                offsets = away(notes)
             if all(-6 < o < 5 for o in offsets):
                 return label(offsets, [n[0].upper() + n[1:] for n in notes]), offsets
+    named = re.search(r'\bopen ([DGEA])\b', first, re.I)
+    if named and not re.search(r'standard|\bopen [a-g] string', text, re.I):
+        offsets = {'D': [-2, 0, 0, -1, -2, -2], 'G': [-2, -2, 0, 0, 0, -2], 'E': [0, 2, 2, 1, 0, 0], 'A': [0, 0, 2, 2, 2, 0]}[named[1].upper()]
+        return label(offsets, OPEN_NOTES[named[1].upper()].split()), offsets
     drop = bool(re.search(r'\bdrop(?:ped)?[-" ]*d\b', first, re.I))
     step = 0
     m = re.search(r'\b(down|up)\b', first, re.I) or re.search(r'sounds?.*(higher|lower)', first, re.I)
-    if m and re.search(r'step', first, re.I):
+    if m and re.search(r'step|1/2', first, re.I):
         size = 1 if re.search(r'1/2|half', first, re.I) else 4 if re.search(r'two whole', first, re.I) else 2
         step = size if m[1].lower() in ('up', 'higher') else -size
     offsets = [step - (2 if drop else 0)] + [step] * 5
@@ -174,6 +184,33 @@ def label(offsets, notes=None):
     if notes:
         return ' '.join(notes)
     return 'Custom'
+
+
+def settle_capo(songs):
+    """Give the capo only to the guitars that use it. Some prints write every part at real pitch."""
+    capo = songs[0]['capo']
+    if not capo:
+        return
+    # How often each of the twelve notes is played, as written.
+    tally = []
+    for song in songs:
+        count = [0] * 12
+        for s, f in re.findall(r'([1-6]):(\d+)', song['text']):
+            count[(STANDARD[6 - int(s)] + int(f)) % 12] += 1
+        size = sum(c * c for c in count) ** .5 or 1
+        tally.append([c / size for c in count])
+        notes = re.findall(r'[1-6]:(\d+)', song['text'])
+        if len(notes) > 40 and notes.count('0') / len(notes) < .06:
+            song['capo'] = 0
+
+    def match(a, b, up):
+        return sum(a[i] * b[(i + up) % 12] for i in range(12))
+
+    for a, song in zip(tally, songs):
+        for b in tally:
+            # This part already sounds a capo higher than another one.
+            if match(b, a, capo) > match(b, a, 0) + .15:
+                song['capo'] = 0
 
 
 # ---------------------------------------------------------------- order of bars
@@ -620,6 +657,10 @@ def read_song(path, name=None):
     if strummed >= 4:
         picks.append((rhythm, 'Rhythm'))
     tune, offsets = tuning(info['tuning'])
+    if not any(offsets) and info.get('setup') and not re.search(r'standard', info['tuning'], re.I):
+        tune, offsets = tuning(info['setup'])
+    if not info['capo'] and not any(offsets):
+        info['capo'] = info.get('printed_capo', 0)
     songs, seen = [], set()
     for pick, kind in picks:
         part = write_part(bars, trim(bars, order, pick), pick, info.get('shapes', {}), known)
@@ -661,6 +702,7 @@ def read_song(path, name=None):
         songs.append(song)
     if not songs:
         return [], {**row, 'status': 'unread', 'reason': 'A tab staff was found, but no notes on it.'}
+    settle_capo(songs)
     labels = Counter()
     for song in songs:
         labels[song['kind']] += 1

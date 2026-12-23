@@ -7,6 +7,7 @@ export function soundStroke(
   a: Stroke,
   t: number,
   until: number,
+  ends?: number[],
 ) {
   if (a.dir === "x") {
     audio.playBuffer(
@@ -19,14 +20,34 @@ export function soundStroke(
     );
     return;
   }
+  const top = a.hits.at(-1)!.s;
   a.hits.forEach((n, j) => {
-    const when = t + Math.abs(n.s - a.hits[0].s) * a.spread;
+    const when = t + Math.abs(n.s - a.hits[0].s) * a.spread,
+      stop = ends?.[j] ?? until;
+    if (when >= stop) return;
+    if (a.fingers) {
+      // Thumb and fingers pluck together at full strength. The tune, on top,
+      // speaks a little louder than the strings that accompany it.
+      const tune = n.s === top && n.s > 2,
+        slurred = a.slurs?.includes(n.s);
+      const gain =
+        (tune ? 0.46 : n.s < 3 ? 0.4 : 0.34) *
+        (a.accent ? 1 : 0.88) *
+        (slurred ? 0.62 : 1) *
+        (a.hits.length > 3 ? 0.8 : 1);
+      audio.playBuffer(audio.pluck(n.m), when, gain, 0, stop - when, bank, {
+        // Skin on a string is rounder than a pick; a slur has no pluck at all.
+        tone: slurred ? 2200 : n.s < 3 ? 2600 : 4200,
+        attack: slurred ? 0.02 : 0,
+        release: 0.08,
+      });
+      return;
+    }
     const gain =
       (a.hits.length === 1 ? 0.5 : a.dir === "u" ? 0.22 : 0.28) *
       (a.accent ? 1 : 0.85) *
       (1 - j * 0.042);
-    if (when < until)
-      audio.playBuffer(audio.pluck(n.m), when, gain, 0, until - when, bank);
+    audio.playBuffer(audio.pluck(n.m), when, gain, 0, stop - when, bank);
   });
 }
 
@@ -65,7 +86,7 @@ export class Preview {
       score,
       start,
       false,
-      (a, t, end) => soundStroke(this.nodes, a, t, end),
+      (a, t, end, ends) => soundStroke(this.nodes, a, t, end, ends),
       () => {},
     );
     schedule(audio.now());

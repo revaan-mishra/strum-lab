@@ -1,3 +1,4 @@
+import { digits, type Picking } from "./fingerstyle";
 import React, {
   useState as state,
   useEffect as effect,
@@ -41,6 +42,10 @@ import {
 
 import { Clip } from "./Clip";
 import { audio, bank, $, useSaved, tempoOf } from "./shared";
+
+// Bare fingers or a pick at this moment: whatever the sounding stroke uses.
+const handFor = (strokes: Stroke[], tick: number) =>
+  !!(strokes.findLast((a) => a.tick <= tick) || strokes[0])?.fingers;
 
 // Tell the picking hand what it is swinging toward.
 function aimPick(neck: any, stroke?: Stroke | null) {
@@ -107,6 +112,8 @@ export function Studio({
     [mode, M] = state(initial.mode === "Play along" ? "Play Along" : "Learn"),
     [speed, S] = state(initial.speed || (initial.mode === "Follow" ? 50 : 100)),
     [pattern, P] = state(initial.pattern || "Score"),
+    [pickings, setPickings] = useSaved("sl-picking", {}),
+    picking: Picking = pickings[identity(song)] || "Auto",
     [click, C] = state(!!initial.click),
     [playing, run] = state(false),
     [zoom, Z] = state(1),
@@ -161,7 +168,7 @@ export function Studio({
     seconds = 60 / bpm,
     hide = false;
   const score = memo(() => {
-    const full = compile(song, E, pattern, 0, total, speed / 100);
+    const full = compile(song, E, pattern, 0, total, speed / 100, picking);
     if (trimA || trimB) {
       const selected = compile(
         song,
@@ -170,11 +177,12 @@ export function Studio({
         E[lo].tick + trimA,
         E[hi].tick + E[hi].duration - trimB,
         speed / 100,
+        picking,
       );
       for (let i = lo; i <= hi; i++) full.byEvent[i] = selected.byEvent[i];
     }
     return full;
-  }, [song, E, pattern, speed, lo, hi, trimA, trimB]);
+  }, [song, E, pattern, picking, speed, lo, hi, trimA, trimB]);
   r.flat = flat;
   r.hidden = hide;
   React.useLayoutEffect(() => {
@@ -243,13 +251,31 @@ export function Studio({
     if (!n || flat) return;
     audio.timbre = sound;
     n.zoom = zoom;
+    if (!n.transport) {
+      n.fingers = handFor(score.strokes, ev.tick);
+      n.digits = null;
+    }
     n.still = still;
     n.hands = hands;
     n.cues = cues && !hide;
     n.aim(destination, phrases[idx]);
     if (!n.transport || n.last !== ev) n.set(ev, next);
     else n.dirty = true;
-  }, [idx, zoom, hands, flat, still, mode, laps, lo, hi, loop, cues, hide]);
+  }, [
+    idx,
+    zoom,
+    hands,
+    flat,
+    still,
+    mode,
+    laps,
+    lo,
+    hi,
+    loop,
+    cues,
+    hide,
+    score,
+  ]);
   effect(() => {
     let url = "",
       gone = false;
@@ -481,7 +507,8 @@ export function Studio({
       run(true);
       round(0);
       if (!listenStep) result(null);
-      const score = compile(song, E, pattern, from, to, speed / 100);
+      const score = compile(song, E, pattern, from, to, speed / 100, picking);
+      const plucking = digits(score.strokes, score.secondsAt);
       const { secondsAt, tickAt, strokes } = score,
         base = secondsAt(from),
         repeat = loop && !capture && !listenStep;
@@ -496,9 +523,9 @@ export function Studio({
         score,
         origin,
         repeat,
-        (a, t, until) => {
+        (a, t, until, ends) => {
           if (!guide || capture || r.stream) return;
-          soundStroke(bank, rhythm ? { ...a, dir: "x" } : a, t, until);
+          soundStroke(bank, rhythm ? { ...a, dir: "x" } : a, t, until, ends);
         },
         (a, t) => {
           if (click) audio.click(t, a.accent, bank);
@@ -544,6 +571,8 @@ export function Studio({
             if (n && !r.flat && !r.hidden && !n.still && strokes[0]) {
               n.strokeTime = 0;
               n.countIn = -time;
+              n.fingers = !!strokes[0].fingers;
+              n.digits = plucking(base + time);
               aimPick(n, strokes[0]);
               n.dirty = true;
               n.render();
@@ -588,6 +617,8 @@ export function Studio({
               // Rings close on the next notes during the last beat before them.
               if (n.cues && aim > i)
                 n.approach(1 - (E[aim].tick - t) / beatAt(song, t).unit);
+              n.fingers = handFor(strokes, t);
+              n.digits = plucking(secondsAt(t));
               if (a) {
                 n.dir = a.dir;
                 n.pickUp = !!a.up;
@@ -1401,6 +1432,20 @@ export function Studio({
             </label>
           ))}
         </div>
+        <label>
+          Picking hand for this song
+          <select
+            value={picking}
+            onChange={(e) => {
+              stop();
+              setPickings({ ...pickings, [identity(song)]: e.target.value });
+            }}
+          >
+            <option value="Auto">Auto</option>
+            <option value="Fingers">Fingers</option>
+            <option value="Pick">Pick</option>
+          </select>
+        </label>
         <label>
           Microphone or interface
           <select

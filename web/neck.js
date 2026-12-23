@@ -13,6 +13,11 @@ class HandRig {
     this.cam.position.set(18.5, 10.5, 8);
     this.cam.up.set(0, 0, -1);
     this.cam.lookAt(25.6, 0.7, 0.7);
+    // Bare fingers are seen from the treble side, where thumb and tips all show.
+    this.fingerCam = new T.OrthographicCamera(-4.5, 4.5, 4.5, -4.5, 0.1, 70);
+    this.fingerCam.position.set(15, 12, -6);
+    this.fingerCam.up.set(0, 0, -1);
+    this.fingerCam.lookAt(25, 0.7, 0.7);
     this.right = new T.Group();
     scene.add(this.right);
     this.player = new GuitarMotion.Player(this.root, this.right);
@@ -399,7 +404,8 @@ class HandRig {
     this.ring(neck);
     const life = this.player.live(neck, performance.now());
     this.player.move(neck.still ? 1 : (this.phase ?? time), life);
-    if (neck.strokeTime && !neck.still) this.player.strike(neck, age);
+    if (neck.fingers) this.player.pluck(neck, performance.now());
+    else if (neck.strokeTime && !neck.still) this.player.strike(neck, age);
     else this.player.ready(neck, neck.still ? undefined : neck.countIn);
   }
   draw(neck, w, h) {
@@ -411,7 +417,7 @@ class HandRig {
     r.setScissorTest(true);
     r.setScissor(x, y, size, size);
     r.setViewport(x, y, size, size);
-    r.render(neck.scene, this.cam);
+    r.render(neck.scene, neck.fingers ? this.fingerCam : this.cam);
     r.setScissorTest(false);
     r.setViewport(0, 0, w, h);
   }

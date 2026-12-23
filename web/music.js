@@ -426,7 +426,8 @@ class StudioAudio {
       Array.from(new Set(midiArray)).map(async (midi) => {
         const key = timbre + ":" + midi;
         const encoded = GuitarSamples[timbre][midi];
-        if (!encoded || this.sampleVoices.has(key)) return;
+        if (this.sampleVoices.has(key)) return;
+        if (!encoded) return this.stretchSample(timbre, midi);
         if (!this.sampleLoads.has(key)) {
           const load = (async () => {
             try {
@@ -492,6 +493,37 @@ class StudioAudio {
         await this.sampleLoads.get(key);
       }),
     );
+  }
+
+  // Lowered tunings go below the recorded notes. Slow the nearest real string
+  // down instead of switching to the synth in the middle of a phrase.
+  async stretchSample(timbre, midi) {
+    const recorded = Object.keys(GuitarSamples[timbre]).map(Number);
+    const near = Math.max(
+      Math.min(...recorded),
+      Math.min(Math.max(...recorded), midi),
+    );
+    if (near === midi || Math.abs(near - midi) > 12) return;
+    await this.prepareNotes([near]);
+    const from = this.sampleVoices.get(timbre + ":" + near);
+    if (!from) return;
+    const rate = 2 ** ((midi - near) / 12),
+      length = Math.floor((from.length - 1) / rate);
+    const out = this.context.createBuffer(
+      from.numberOfChannels,
+      length,
+      from.sampleRate,
+    );
+    for (let channel = 0; channel < from.numberOfChannels; channel++) {
+      const input = from.getChannelData(channel),
+        output = out.getChannelData(channel);
+      for (let i = 0; i < length; i++) {
+        const at = i * rate,
+          k = Math.floor(at);
+        output[i] = input[k] + (input[k + 1] - input[k]) * (at - k);
+      }
+    }
+    this.sampleVoices.set(timbre + ":" + midi, out);
   }
 
   pluck(midi) {
@@ -562,16 +594,40 @@ class StudioAudio {
     });
   }
 
-  playBuffer(buffer, when, amplitude, offset, duration, nodes) {
+  playBuffer(
+    buffer,
+    when,
+    amplitude,
+    offset,
+    duration,
+    nodes,
+    { attack = 0, release = 0.035, tone = 0 } = {},
+  ) {
     const length = Math.min(duration, buffer.duration - offset);
     if (length <= 0) return;
     const source = this.context.createBufferSource();
     const gain = this.context.createGain();
     source.buffer = buffer;
     gain.gain.value = amplitude;
-    gain.gain.setValueAtTime(amplitude, when + Math.max(0, length - 0.035));
+    if (attack) {
+      gain.gain.setValueAtTime(0, when);
+      gain.gain.linearRampToValueAtTime(
+        amplitude,
+        when + Math.min(attack, length / 2),
+      );
+    }
+    gain.gain.setValueAtTime(
+      amplitude,
+      when + Math.max(length / 2, length - release),
+    );
     gain.gain.linearRampToValueAtTime(0, when + length);
-    source.connect(gain).connect(this.guitarBus);
+    if (tone) {
+      const filter = this.context.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = tone;
+      filter.Q.value = 0.5;
+      source.connect(filter).connect(gain).connect(this.guitarBus);
+    } else source.connect(gain).connect(this.guitarBus);
     this.addSource(source, when, nodes);
     source.start(when, offset, length);
   }

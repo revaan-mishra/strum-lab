@@ -301,7 +301,8 @@ const GuitarMotion = (() => {
           let sum = 0;
           for (let k = -radius; k < size; k++) {
             if (k + radius < size) sum += from[base + (k + radius) * step];
-            if (k - radius - 1 >= 0) sum -= from[base + (k - radius - 1) * step];
+            if (k - radius - 1 >= 0)
+              sum -= from[base + (k - radius - 1) * step];
             if (k >= 0) to[base + k * step] = sum;
           }
         }
@@ -388,8 +389,7 @@ const GuitarMotion = (() => {
       shade.to.value[at++].set(q.x, q.y, q.z, digit);
     };
     chains.forEach((c, i) => {
-      for (let k = i ? 0 : 1; k < 3; k++)
-        put(c[k], c[k + 1], thick[i][k], i);
+      for (let k = i ? 0 : 1; k < 3; k++) put(c[k], c[k + 1], thick[i][k], i);
     });
     const root = (x, z) => V(x, -0.32, z).applyMatrix4(palm);
     put(root(-0.6, 0.6), root(-0.8, 3.4), 0.55, 5);
@@ -1032,29 +1032,31 @@ const GuitarMotion = (() => {
 
   function guide(e) {
     const f = fingersFor(e);
-    return (e.stringNames || ["Low E", "A", "D", "G", "B", "High E"]).map((string, i) => {
-      const n = e.notes.find((n) => n.s === i);
-      const finger = n?.f && f ? +f[i] : 0;
-      const action = !n ? "Skip" : n.f === 0 ? "Open" : "Fret " + n.f;
-      return {
-        string,
-        pitch: n
-          ? Music.noteName(n.m ?? Music.tunedMidi[i] + n.f).replace(
-              /-?\d+$/,
-              "",
-            )
-          : "",
-        action,
-        finger,
-        detail: finger
-          ? ["", "Index", "Middle", "Ring", "Pinky"][finger]
-          : !n
-            ? "×"
-            : !n.f
-              ? "○"
-              : "",
-      };
-    });
+    return (e.stringNames || ["Low E", "A", "D", "G", "B", "High E"]).map(
+      (string, i) => {
+        const n = e.notes.find((n) => n.s === i);
+        const finger = n?.f && f ? +f[i] : 0;
+        const action = !n ? "Skip" : n.f === 0 ? "Open" : "Fret " + n.f;
+        return {
+          string,
+          pitch: n
+            ? Music.noteName(n.m ?? Music.tunedMidi[i] + n.f).replace(
+                /-?\d+$/,
+                "",
+              )
+            : "",
+          action,
+          finger,
+          detail: finger
+            ? ["", "Index", "Middle", "Ring", "Pinky"][finger]
+            : !n
+              ? "×"
+              : !n.f
+                ? "○"
+                : "",
+        };
+      },
+    );
   }
   function drawGuide(el, e) {
     if (!el) return;
@@ -1261,6 +1263,33 @@ const GuitarMotion = (() => {
   // The pick rises clear of the strings within a quarter of a string space.
   const clear = (distance) => 0.17 * smooth(distance / 0.25);
 
+  // The plucking hand, seen from the player: the forearm comes in at an angle,
+  // the knuckles sit above the bass strings and the fingers curl down over them.
+  const PLUCK = (() => {
+    const yaw = 0.35,
+      dip = 0.12;
+    const forward = V(Math.sin(yaw), -dip, -Math.cos(yaw)).normalize();
+    const across = V(-Math.cos(yaw), 0, -Math.sin(yaw));
+    const up = forward.clone().cross(across).normalize();
+    const knuckle = V(0, 2.3, -0.3);
+    const palm = M()
+      .makeBasis(up.clone().cross(forward), up, forward)
+      .setPosition(knuckle)
+      .multiply(M().makeTranslation(0, 0, -4.15));
+    const root = (i) => rest[i][0].clone().applyMatrix4(palm);
+    const height = [0.24, 0.3, 0.3, 0.3, 0.75];
+    const tips = rest.map((_, i) =>
+      V(root(i).x + [1.6, 0.25, 0.5, 0.55, 0.55][i], height[i], 0),
+    );
+    return {
+      x: 24.2,
+      palm,
+      tips,
+      pole: V(0.25, 1, -0.35),
+      thumbPole: V(0.3, 1, 0.3),
+    };
+  })();
+
   class Player {
     constructor(parent, right) {
       this.left = rig(parent);
@@ -1385,7 +1414,8 @@ const GuitarMotion = (() => {
         const age = (clock - (neck.startTime || clock)) / 1000;
         // Bend toward the middle of the neck, where there is room.
         const way = held[0].s < 3 ? -1 : 1;
-        if (/bend/.test(tech)) life.push = way * 0.3 * smooth((age - 0.03) / 0.2);
+        if (/bend/.test(tech))
+          life.push = way * 0.3 * smooth((age - 0.03) / 0.2);
         if (/vibrato/.test(tech))
           life.push +=
             way *
@@ -1491,11 +1521,7 @@ const GuitarMotion = (() => {
       const palm = M()
         .makeRotationY(tilt + (life?.tilt || 0))
         .multiply(M().makeRotationX(-0.92))
-        .setPosition(
-          x + (life?.x || 0),
-          y + (life?.y || 0),
-          z + (life?.z || 0),
-        )
+        .setPosition(x + (life?.x || 0), y + (life?.y || 0), z + (life?.z || 0))
         .multiply(M().makeTranslation(0, 0, -4.08));
       // Project measured bending planes onto the reachable string target.
       const rolls = [0, -0.21, -0.07, 0.07, 0.21],
@@ -1542,7 +1568,8 @@ const GuitarMotion = (() => {
           .add(
             V(
               life.x,
-              life.y + 0.022 * Math.sin(life.clock * (1.3 + 0.21 * i) + i * 1.9),
+              life.y +
+                0.022 * Math.sin(life.clock * (1.3 + 0.21 * i) + i * 1.9),
               life.z + 0.016 * Math.sin(life.clock * 1.07 + i * 2.6),
             ),
           );
@@ -1718,6 +1745,93 @@ const GuitarMotion = (() => {
           Math.min(0.34, 0.03 + 0.12 * Math.abs(to - from));
       this.hold(from + (to - from) * travel, height, speed);
     }
+    // Bare fingers: the thumb plucks the bass strings toward the treble side and
+    // three fingers pluck the treble strings back toward the palm. The hand stays
+    // over the strings; each digit prepares, plucks, follows through and returns.
+    pluck(neck, clock) {
+      this.holdPick(false);
+      const s = neck.still ? 0 : clock / 1000;
+      const states =
+        neck.digits ||
+        [1, 3, 4, 5].map((string) => ({
+          s: string,
+          since: Infinity,
+          next: string,
+          until: Infinity,
+        }));
+      const busy = states.reduce(
+        (sum, d) => sum + (d.since < 0.4 ? Math.exp(-d.since / 0.09) : 0),
+        0,
+      );
+      const lift = neck.still
+        ? 0
+        : 0.012 * Math.sin(s * 1.4) + 0.018 * Math.min(2, busy);
+      this.right.rotation.set(0, 0, 0);
+      this.right.position.set(PLUCK.x, lift, 0.01 * Math.sin(s * 0.9));
+      // The mesh is mirrored, so points are laid out with X reversed.
+      const palm = PLUCK.palm;
+      const tips = states.map((d, i) => {
+        const thumb = i === 0,
+          way = thumb ? -1 : 1;
+        // The thumb moves toward the neck as it nears the index finger.
+        const along = (string) => PLUCK.tips[i].x + (thumb ? 0.2 * string : 0);
+        const rest = (string) =>
+          V(
+            along(string),
+            0.15 + 0.02 * Math.sin(s * 1.2 + i),
+            neck.z(string) - 0.13 * way,
+          );
+        const gap = d.since + d.until;
+        const back = clamp(gap * 0.45, 0.05, 0.26);
+        const out = neck.still ? 0 : 1 - Math.exp(-d.since / 0.03);
+        // Follow-through past the string, up and away from its neighbour.
+        const p = V(along(d.s), 0.36 * out, neck.z(d.s) + 0.4 * way * out);
+        p.lerp(rest(d.next), neck.still ? 1 : smooth((d.since - 0.05) / back));
+        const press = Math.min(0.13, gap * 0.4);
+        p.lerp(
+          V(along(d.next), 0, neck.z(d.next)),
+          neck.still ? 0 : smooth(1 - d.until / Math.max(0.02, press)),
+        );
+        p.y += PLUCK.tips[i].y;
+        return p;
+      });
+      // The little finger moves with the ring finger.
+      const ring = tips[3];
+      tips.push(
+        V(
+          PLUCK.tips[4].x,
+          ring.y * 0.6 + PLUCK.tips[4].y,
+          -1.2 + 0.4 * (ring.z + 1.02),
+        ),
+      );
+      const chains = rest.map((c, i) =>
+        solve(
+          c[0].clone().applyMatrix4(palm),
+          tips[i],
+          i,
+          0,
+          i === 0 ? PLUCK.thumbPole : PLUCK.pole,
+          i === 0 ? 0.7 : 1.05,
+        ),
+      );
+      this.right.updateMatrix();
+      const inside = this.right.matrix.clone().invert();
+      const local = (p) => {
+        p.applyMatrix4(inside);
+        p.x = -p.x;
+        return p;
+      };
+      this.pick.apply(
+        palm,
+        chains,
+        local(V(31, 1.5, 13.5)),
+        local(V(30, -7, 25)),
+      );
+    }
+    holdPick(on) {
+      this.plectrum ||= this.right.getObjectByName("Plectrum");
+      if (this.plectrum) this.plectrum.visible = on;
+    }
     // Waiting above the first string, or counting in toward it.
     ready(neck, seconds = Infinity) {
       const first = neck.nextRange?.[0] ?? this.low ?? 0;
@@ -1736,6 +1850,7 @@ const GuitarMotion = (() => {
     // The forearm turns about its own axis, so the pick swings further than the
     // palm, and the loose wrist lets the pick trail slightly behind the arm.
     hold(z, height, speed) {
+      this.holdPick(true);
       const pull = Math.tanh(speed / 20);
       this.reach = z;
       this.right.rotation.set(

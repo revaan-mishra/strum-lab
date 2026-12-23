@@ -2,6 +2,13 @@
 
 # What’s new
 
+## 23 December 2026 · Fingerstyle that sounds like fingerstyle
+
+- **Notes ring.** In fingerpicked parts each string now sounds until it is played again or the fretting hand has to leave it, so bass and melody overlap as they do on a real guitar.
+- **A plucking hand.** Fingerpicked songs drop the pick. The thumb plays the bass strings and three fingers play the treble strings, with a camera angle that shows them all.
+- **You can overrule it.** The player works out which passages are fingerpicked. **Studio settings → Picking hand for this song** switches between Auto, Fingers and Pick.
+- **Tunings and capos.** Corrected 50 arrangements whose printed tuning or capo had been missed or misread. Notes below low E now use the sampled guitar.
+
 ## 23 December 2026 · Learn in the browser
 
 - **Learning Library.** Eight visible, progressive lessons with playing goals and eleven rhythm exercises that open in Studio. Guided lessons use a metronome; the final song opens in Play Along.

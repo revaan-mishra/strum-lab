@@ -44,6 +44,12 @@ Keep your index on the B string at fret 1 and your middle finger on the D string
 
 Choose **Loop this change**. When the bass note lands on time, choose **Back to song** and play through D and F.
 
+## Play with your fingers
+
+When a passage needs a thumb and fingers, the picking hand puts the pick away. The thumb plays the three thickest strings; index, middle and ring take G, B and high E. Notes keep ringing while others are played, so hold each fretted finger down until the hand has to move.
+
+If the choice is wrong for a song, open **Studio settings** and set **Picking hand for this song** to Fingers or Pick. The player remembers it for that song.
+
 ## Pick your next study
 
 | If you’re working on… | Open | Listen for |

@@ -544,3 +544,83 @@ test("fingers, hand position and camera stay put while a phrase fits one positio
   );
   assert.equal(new Set(events.slice(0, 6).map((e) => e.frame.join())).size, 1);
 });
+
+// ---------------------------------------------------------------- fingerstyle
+const { digits, fingerSteps } = require("../fingerstyle.ts");
+const travis = Array(4)
+  .fill("2:1+5:3/0.5 4:2/0.5 3:0/0.5 5:3/0.5 2:1/0.5 4:2/0.5 3:0/0.5 1:0/0.5")
+  .join(" ");
+
+test("fingerpicked strings ring until they are played again", () => {
+  const song = arrangement(travis);
+  const { events } = timeline(song);
+  const { strokes } = compile(song, events);
+  assert.ok(strokes.every((a) => a.fingers));
+  // The first bass note lasts to its next pluck, and the melody outlives it.
+  assert.deepEqual(strokes[0].ends, [1.5 * beat, 2 * beat]);
+  assert.deepEqual(
+    strokes[0].hits.map(({ s }) => s),
+    [1, 4],
+  );
+  // The written length still drives the tab and the microphone checks.
+  assert.equal(strokes[0].end, 0.5 * beat);
+  for (const [i, a] of strokes.entries())
+    a.hits.forEach((n, j) => {
+      const again = strokes
+        .slice(i + 1)
+        .find((b) => b.hits.some((m) => m.s === n.s));
+      assert.ok(!again || a.ends[j] <= again.tick, "one string, one note");
+    });
+});
+
+test("riffs, strums and solos keep the pick and their written lengths", () => {
+  for (const text of [
+    "6:0/0.5~pm 6:0/0.5~pm 5:2+4:2/0.5 6:0/0.5~pm ".repeat(6),
+    "1:5 1:8 2:5 2:8 3:5 3:7 4:5 4:7 ".repeat(3),
+    "G/1 D/1 Em/1 C/1 ".repeat(4),
+  ]) {
+    const song = arrangement(text),
+      { events } = timeline(song);
+    const { strokes } = compile(song, events);
+    assert.ok(strokes.every((a) => !a.fingers && !a.ends));
+  }
+});
+
+test("the picking hand can be set by hand", () => {
+  const { events } = timeline(arrangement(travis));
+  assert.ok(fingerSteps(events, "Pick").every((v) => !v));
+  assert.ok(fingerSteps(events, "Fingers").every(Boolean));
+});
+
+test("a note ends when the hand must shift or the chord changes", () => {
+  const ends = (text) => {
+    const song = arrangement(text);
+    const { events } = timeline(song);
+    return compile(song, events, "Score", 0, undefined, 1, "Fingers").strokes[0]
+      .ends;
+  };
+  assert.deepEqual(ends("5:3/1 3:0/1 2:12/1 1:0/1 1:0/1"), [2 * beat]);
+  assert.deepEqual(ends("{c:C}5:3/1 3:0/1 {c:G}4:0/1 2:0/1 1:0/1"), [2 * beat]);
+  assert.deepEqual(ends("5:3/1 3:0/1 2:1/1 1:0/1 1:0/1"), [4 * beat]);
+});
+
+test("the thumb takes the bass strings and each finger one treble string", () => {
+  const song = arrangement(travis);
+  const { events } = timeline(song);
+  const score = compile(song, events);
+  const at = digits(score.strokes, score.secondsAt);
+  // 120 BPM: a step every quarter second.
+  assert.deepEqual(
+    at(0).map(({ s, since }) => [s, since === 0]),
+    [
+      [1, true],
+      [3, false],
+      [4, true],
+      [5, false],
+    ],
+  );
+  const later = at(0.3);
+  assert.equal(later[0].s, 2);
+  closeTo(later[0].since, 0.05);
+  closeTo(later[1].until, 0.2);
+});

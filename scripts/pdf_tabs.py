@@ -420,6 +420,7 @@ def read_pdf(path):
                         info['running'] = text
         if number == 0:
             _heading(info, page, tabs, signs)
+            _printed_setup(page, info)
         for tab in tabs:
             above = [s for s in scores if s['ys'][-1] < tab['ys'][0] and tab['ys'][0] - s['ys'][-1] < 150 * unit and abs(s['x0'] - tab['x0']) < 4]
             tab['score'] = max(above, key=lambda s: s['ys'][-1], default=None)
@@ -476,6 +477,31 @@ def _heading(info, page, tabs, signs):
             info['album'] = m[1].strip()
 
 
+def capo_fret(text):
+    """'Capo II', 'capo 7 th fret' and 'Capo on fourth fret' all name a fret."""
+    if not re.search(r'\bcapo', text, re.I) or re.search(r'without|w/out|out capo|no capo', text, re.I):
+        return 0
+    m = re.search(r'capo\D{0,14}?\b(\d{1,2}(?=\b|st|nd|rd|th)|[IVX]+\b)', text, re.I)
+    if m:
+        roman = {'I': 1, 'II': 2, 'III': 3, 'IV': 4, 'V': 5, 'VI': 6, 'VII': 7, 'VIII': 8, 'IX': 9, 'X': 10}
+        return int(m[1]) if m[1].isdigit() else roman.get(m[1].upper(), 0)
+    m = re.search(r'capo\W+(?:\w+\W+){0,3}?(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b', text, re.I)
+    return 'first second third fourth fifth sixth seventh eighth ninth'.split().index(m[1].lower()) + 1 if m else 0
+
+
+def _printed_setup(page, info):
+    """Whole lines of the first page, for prints whose words cannot be told apart by position."""
+    for block in page.get_text('dict')['blocks']:
+        for line in block.get('lines', []):
+            text = re.sub(r'\s+', ' ', ''.join(x['text'] for x in line['spans'])).strip()
+            # A note about one guitar says nothing about the others.
+            if re.search(r'this gtr|piano arr|(?:gtr|guitar)s?\.? ?(?:\d|[IVX]+\b)(?! ?(?:,|&|and\b))', text, re.I) and not re.search(r'\ball\b|&|\band\b', text, re.I):
+                continue
+            info['printed_capo'] = info.get('printed_capo') or capo_fret(text)
+            if re.search(r'\btun(?:ed|n?ing|e)\b|\bdrop(?:ped)?[- ]?d\b|\bopen [A-G]\b', text, re.I) and re.search(r'\bopen [A-G]\b|step|1/2|½|drop|[A-G][#b]?(?:\W*[A-G][#b]?){5}|\(6\)', text, re.I):
+                info['setup'] = (info.get('setup', '') + ' | ' + text).strip(' |')[:300]
+
+
 def _marks(tab, head, floor, u, words, chars, info, hs):
     """Text above a system: section names, tempo, chords, repeat endings."""
     marks = {'sections': [], 'chords': [], 'tempo': [], 'endings': [], 'flow': [], 'segno': [], 'coda': []}
@@ -495,11 +521,7 @@ def _marks(tab, head, floor, u, words, chars, info, hs):
             if abs(near['y'] - w['y']) < 9 * u:
                 marks['tempo'].append((w['x'], int(m[1]) * (2 if near['c'] == 'Q' else 1)))
                 continue
-        if re.search(r'\bcapo', text, re.I) and not re.search(r'without|w/out|out capo', text):
-            m = re.search(r'capo\D{0,14}?\b(\d{1,2}(?=\b|st|nd|rd|th)|[IVX]+\b)', text, re.I)
-            if m:
-                roman = {'I': 1, 'II': 2, 'III': 3, 'IV': 4, 'V': 5, 'VI': 6, 'VII': 7, 'VIII': 8, 'IX': 9, 'X': 10}
-                info['capo'] = info['capo'] or (int(m[1]) if m[1].isdigit() else roman.get(m[1].upper(), 0))
+        info['capo'] = info['capo'] or capo_fret(text)
         if re.search(r'\btun(?:ed|n?ing|e)\b|\bdrop(?:ped)?[- ]?d\b|half.?step|1/2.?step|½', text, re.I) and len(info['tuning']) < 300:
             info['tuning'] = (info['tuning'] + ' | ' + text).strip(' |')
         if re.search(r'D\.\s?[SC]\.|Da Coda|To Coda|al Coda|al Fine|\bFine\b', text):

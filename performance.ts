@@ -1,4 +1,5 @@
 import type { Event, Note, Song } from "./engine";
+import { fingerSteps, letRing, type Picking } from "./fingerstyle.ts";
 export const PPQ = 960;
 export type Stroke = {
   tick: number;
@@ -10,6 +11,12 @@ export type Stroke = {
   spread: number;
   /** A picked note the hand plays on its way back up. */
   up?: boolean;
+  /** Played with the thumb and fingers instead of a pick. */
+  fingers?: boolean;
+  /** When each hit stops sounding, if that differs from the written length. */
+  ends?: number[];
+  /** Strings sounded by a hammer-on, pull-off or slide. */
+  slurs?: number[];
 };
 type Click = { tick: number; accent: boolean; sub: boolean };
 export type Move = { start: number; end: number; index: number };
@@ -67,8 +74,13 @@ export function compile(
   from = 0,
   to = events.at(-1)!.tick + events.at(-1)!.duration,
   rate = 1,
+  picking: Picking = "Auto",
 ) {
   const { secondsAt, tickAt } = clockFor(song, rate);
+  const fingers =
+    pattern === "Score"
+      ? fingerSteps(events, picking)
+      : events.map(() => false);
   const strokes: Stroke[] = [],
     clicks: Click[] = [],
     moves: Move[] = [],
@@ -113,9 +125,16 @@ export function compile(
       until = end,
     ) => {
       if (tick < from || tick >= Math.min(end, to) || !hits.length) return;
-      const spread = dir === "u" ? 0.008 : dir === "d" ? 0.012 : 0;
+      const bare = fingers[index] && dir === "p";
+      // Four or more strings under bare fingers are rolled from the thumb up.
+      const spread =
+        dir === "u"
+          ? 0.008
+          : dir === "d" || (bare && hits.length > 3)
+            ? 0.012
+            : 0;
       const span = Math.abs(hits[0].s - hits.at(-1)!.s);
-      const a = {
+      const a: Stroke = {
         tick,
         dir,
         hits,
@@ -128,6 +147,14 @@ export function compile(
             Math.max(1, span),
         ),
       };
+      if (bare) {
+        a.fingers = true;
+        const last = events[index - 1];
+        if (last && /\b(legato|slide)\b/.test(last.tech || ""))
+          a.slurs = hits
+            .filter((n) => last.notes.some((m) => m.s === n.s && m.f !== n.f))
+            .map((n) => n.s);
+      }
       for (const n of hits) {
         const prior = lastRelease.get(n.s);
         if (prior && prior.end > tick && prior.hits.length === 1)
@@ -212,10 +239,16 @@ export function compile(
     const line = byEvent[index];
     for (let k = 1; k < line.length; k++) line[k - 1].end = line[k].tick;
   }
+  letRing(
+    strokes,
+    events,
+    (i) => fingers[i] || /\bring\b/.test(events[i].tech || ""),
+    to,
+  );
   // Fast single notes alternate, as a player's wrist would; the beat is down.
   strokes.forEach((a, i) => {
     const last = strokes[i - 1];
-    if (!last || a.dir !== "p" || last.dir !== "p") return;
+    if (!last || a.fingers || a.dir !== "p" || last.dir !== "p") return;
     const { phase, unit } = beatAt(song, a.tick);
     if (
       phase % unit &&
@@ -308,7 +341,7 @@ export function scheduler(
   score: Score,
   origin: number,
   loop: boolean,
-  onHit: (a: Stroke, t: number, until: number) => void,
+  onHit: (a: Stroke, t: number, until: number, ends?: number[]) => void,
   onClick: (a: Click, t: number) => void,
 ) {
   if (!(score.span > 0)) throw Error("Choose a longer passage.");
@@ -332,7 +365,8 @@ export function scheduler(
       ) {
         const a = score.strokes[hit++],
           t = when(a.tick);
-        if (t >= now - 0.035) onHit(a, Math.max(now, t), when(a.end));
+        if (t >= now - 0.035)
+          onHit(a, Math.max(now, t), when(a.end), a.ends?.map(when));
       }
       while (
         click < score.clicks.length &&
