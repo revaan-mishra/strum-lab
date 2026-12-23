@@ -78,29 +78,38 @@ function navigation(page, name) {
     .getByRole("button", { name, exact: true });
 }
 
+async function section(page, name) {
+  await page.getByRole("tab", { name, exact: true }).press("Enter");
+}
+
+// Lists show one item at a time: choose it, then its button is there to press.
+async function pick(page, title) {
+  await page
+    .getByRole("main")
+    .locator(".browserRow")
+    .filter({ hasText: title })
+    .press("Enter");
+}
+
 async function checkLibrary(page) {
   const main = page.getByRole("main");
   await main
     .getByRole("heading", { name: "Learning Library", level: 1 })
     .waitFor();
+  const rows = main.locator(".browserRow");
+  assert.equal(await rows.count(), 8, "Lessons come first, all eight of them");
   await main
-    .getByRole("heading", { name: "Learning path", level: 2 })
+    .getByRole("button", { name: "Start lesson: Find the open strings" })
     .waitFor();
-  await main
-    .getByRole("heading", { name: "Rhythm exercises", level: 2 })
-    .waitFor();
-  const lessons = main.getByRole("button", { name: /^Start lesson: / });
-  const exercises = main.getByRole("button", { name: /^Start exercise: / });
-  assert.equal(
-    await lessons.count(),
-    8,
-    "All eight stages are available to start",
-  );
-  assert.equal(
-    await exercises.count(),
-    11,
-    "All eleven rhythm exercises are available",
-  );
+  await section(page, "Exercises");
+  const types = main.getByRole("group", { name: "Exercise type" });
+  let exercises = 0;
+  for (const button of await types.getByRole("button").all()) {
+    await button.press("Enter");
+    exercises += await rows.count();
+  }
+  assert.equal(exercises, 21, "Every rhythm exercise and drill is available");
+  await section(page, "Lessons");
   assert.equal(
     await main
       .getByText(
@@ -201,16 +210,16 @@ async function checkPracticeLab(page) {
     .press("Enter");
   assert.equal(await progression.locator('[aria-current="step"]').count(), 0);
 
-  const filters = library.getByRole("group", { name: "Filter Studio drills" });
-  const drills = library.getByRole("button", { name: /^Open in Studio: / });
-  assert.equal(await drills.count(), 10);
-  await filters
-    .getByRole("button", { name: "Fretboard", exact: true })
+  await section(page, "Exercises");
+  await library
+    .getByRole("group", { name: "Exercise type" })
+    .getByRole("button", { name: /^Fretboard/ })
     .press("Enter");
-  assert.equal(await drills.count(), 2);
+  assert.equal(await library.locator(".browserRow").count(), 2);
+  await pick(page, "One pitch, three positions");
   await startActivity(
     page,
-    "Open in Studio: One pitch, three positions",
+    "Start exercise: One pitch, three positions",
     "One pitch, three positions",
   );
   assert.equal(
@@ -227,6 +236,7 @@ async function checkPracticeBackup(page, library, practiced, progress) {
   const secondLesson = library.getByRole("checkbox", {
     name: "Practiced Change between two chords",
   });
+  await pick(page, "Change between two chords");
   assert.equal(await secondLesson.isChecked(), false);
   await settings.press("Enter");
   await dialog.locator('input[type="file"][accept=".json"]').setInputFiles({
@@ -245,11 +255,13 @@ async function checkPracticeBackup(page, library, practiced, progress) {
     ),
   });
   await page.getByText(/Backup merged: 0 new songs saved/).waitFor();
+  await pick(page, "Find the open strings");
   assert.equal(
     await practiced.isChecked(),
     true,
     "Merge keeps the existing practice check",
   );
+  await pick(page, "Change between two chords");
   assert.equal(
     await secondLesson.isChecked(),
     true,
@@ -294,16 +306,6 @@ async function main() {
     const library = await checkLibrary(page);
     const firstLesson = "Find the open strings";
     const finalLesson = "Play a full song independently";
-    await library
-      .getByRole("heading", { name: finalLesson, exact: true })
-      .waitFor();
-    const startNext = library.getByRole("button", {
-      name: /^Start next lesson: /,
-    });
-    assert.equal(
-      await startNext.getAttribute("aria-label"),
-      `Start next lesson: ${firstLesson}`,
-    );
     await startActivity(
       page,
       `Start lesson: ${firstLesson}`,
@@ -322,18 +324,21 @@ async function main() {
       name: "Lessons marked practiced",
     });
     assert.equal(await progress.getAttribute("value"), "1");
-    const updatedNext = await startNext.getAttribute("aria-label");
-    assert.notEqual(updatedNext, `Start next lesson: ${firstLesson}`);
+    await library.getByText(/^1 of 8 lessons practiced\. Next: /).waitFor();
     await page.reload();
     await navigation(page, "Library").press("Enter");
+    await library
+      .getByRole("button", { name: "Start lesson: Change between two chords" })
+      .waitFor();
+    await pick(page, firstLesson);
     assert.equal(
       await practiced.isChecked(),
       true,
       "Practice check survives reload",
     );
-    assert.equal(await startNext.getAttribute("aria-label"), updatedNext);
     await checkPracticeBackup(page, library, practiced, progress);
 
+    await pick(page, finalLesson);
     await startActivity(page, `Start lesson: ${finalLesson}`, "Golden Hour");
     assert.equal(
       await page
@@ -349,6 +354,7 @@ async function main() {
     );
 
     await navigation(page, "Library").press("Enter");
+    await section(page, "Exercises");
     await startActivity(
       page,
       "Start exercise: Steady downstrokes",
@@ -375,6 +381,7 @@ async function main() {
     await page.getByRole("button", { name: "Play", exact: true }).waitFor();
 
     await navigation(page, "Library").press("Enter");
+    await section(page, "Practice tools");
     await checkPracticeLab(page);
     await navigation(page, "Library").press("Enter");
     await library
@@ -384,7 +391,7 @@ async function main() {
     const songs = page.getByRole("region", { name: "Playable arrangements" });
     await songs
       .getByRole("status")
-      .filter({ hasText: /public guitar arrangements ready/ })
+      .filter({ hasText: /guitar parts ready/ })
       .waitFor();
     await page
       .getByRole("searchbox", { name: "Song or artist" })
@@ -417,6 +424,7 @@ async function main() {
       .press("Enter");
     await navigation(mobile.page, "Library").press("Enter");
     const phoneLibrary = await checkLibrary(mobile.page);
+    await section(mobile.page, "Practice tools");
     for (const name of ["Fretboard", "Ear training", "Jam room"]) {
       await phoneLibrary.getByRole("tab", { name, exact: true }).click();
       assert.ok(
@@ -426,10 +434,7 @@ async function main() {
         name,
       );
     }
-    await phoneLibrary
-      .getByRole("link", { name: "Rhythm exercises" })
-      .press("Enter");
-    assert.equal(new URL(mobile.page.url()).hash, "#rhythm-exercises");
+    await section(mobile.page, "Lessons");
     const { viewport, documentWidth, bodyWidth } = await mobile.page.evaluate(
       () => ({
         viewport: window.innerWidth,

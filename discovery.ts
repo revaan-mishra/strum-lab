@@ -1,4 +1,4 @@
-import type { Event, Song } from "./engine";
+import type { Event, Song } from "./engine.ts";
 
 export function normalizeSongText(value: string) {
   return value

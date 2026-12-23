@@ -21,9 +21,9 @@ Search Home or Songs for a title or artist in the public collection. Choose a gu
 
 ## Learn from the Library
 
-Open **Library** in the main navigation. The learning path contains eight guided stages: finding strings, chord changes, steady strums, a first song, offbeats, barre chords, scale and riff picking, and independent performance. Every stage has a playable chart and a concrete goal. Guided drills start with the metronome; the final stage uses Play Along without the next-grip prompts. The eleven separate rhythm exercises let you isolate particular strumming patterns.
+Open **Library** in the main navigation. The **Lessons** tab contains eight guided stages: finding strings, chord changes, steady strums, a first song, offbeats, barre chords, scale and riff picking, and independent performance. Every stage has a playable chart and a concrete goal. Guided drills start with the metronome; the final stage uses Play Along without the next-grip prompts. The **Exercises** tab lets you isolate particular strumming patterns.
 
-Check **Practiced** yourself when you have worked through a lesson. The next suggested lesson changes as you check them off. These are self-reported practice checks, not measured guitar proficiency. Use **Find a song** to apply the technique to one of the public arrangements. All lessons work in the browser without personal lesson files, a Mac app or a private account.
+Studio shows the goal of each lesson. When you have worked through it, press **Mark practiced** there to open the next one, or check **Practiced** in the Library. The next suggested lesson changes as you check them off. These are self-reported practice checks, not measured guitar proficiency. Use **Find a song** to apply the technique to one of the public arrangements. All lessons work in the browser without personal lesson files, a Mac app or a private account.
 
 ## One change, one finger
 
@@ -48,7 +48,7 @@ Choose **Loop this change**. When the bass note lands on time, choose **Back to 
 
 When a passage needs a thumb and fingers, the picking hand puts the pick away. The thumb plays the three thickest strings; index, middle and ring take G, B and high E. Notes keep ringing while others are played, so hold each fretted finger down until the hand has to move.
 
-If the choice is wrong for a song, open **Studio settings** and set **Picking hand for this song** to Fingers or Pick. The player remembers it for that song.
+If the choice is wrong for a song, open **More → Studio settings** and set **Picking hand for this song** to Fingers or Pick. The player remembers it for that song.
 
 ## Pick your next study
 
@@ -77,8 +77,10 @@ Down and up arrows show strum direction. A picked string has its own label. An e
 - **Speed** stretches the timing of the same part. Start here. Tap **−** and **+** while you play, or tap the number for a slider and presets.
 - **Speed up as I loop**, under the speed number, adds 5% each time the loop comes round, until you reach full speed.
 - **Still tab** stops the tab from scrolling. A line moves across it and the page turns at a bar line. It switches on by itself in fast songs.
+- **More** holds the switches below, along with Record, Loop & backing, Edit chart and Studio settings.
+- **Count me in** clicks one bar before the music starts.
 - **Rhythm only** lets you concentrate on attacks.
-- **Simplify** reduces supported parts to one attack per chord change. **Restore original** brings back the arrangement.
+- **Strumming** can be as written, one strum per chord, or an easy pattern.
 - **Loop & backing** adjusts the loop boundaries. An attached backing track runs on a separate clock and may drift.
 
 ## Bring a song

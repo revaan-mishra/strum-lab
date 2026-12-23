@@ -97,7 +97,7 @@ async function main() {
       }
     });
     await page.goto(base);
-    await page.getByText(/47 public guitar arrangements ready/).waitFor();
+    await page.getByText(/47 guitar parts ready/).waitFor();
     assert.equal(
       requests.some((u) => u.endsWith("/00.json.gz")),
       false,
@@ -200,7 +200,7 @@ async function main() {
       );
       real.on("request", (request) => realRequests.push(request.url()));
       await real.goto(realBase);
-      await real.getByText(/2,026 public guitar arrangements ready/).waitFor();
+      await real.getByText(/2,026 guitar parts ready/).waitFor();
       assert.equal(
         realRequests.some((u) => /catalog\/\d+\.json/.test(u)),
         false,

@@ -1667,7 +1667,6 @@ select {
 /* Song-first practice surface */
 .homeSearch,
 .modeSwitch,
-.practiceRow,
 .moveLine {
   display: flex;
   align-items: center;
@@ -1693,7 +1692,6 @@ select {
   gap: 1px;
 }
 .modeSwitch button,
-.practiceRow button,
 .moveLine button {
   padding: 7px 12px;
   min-height: 34px;
@@ -1704,27 +1702,10 @@ select {
   background: #ffe0b9;
   color: #30261b;
 }
-.practiceRow,
 .moveLine {
   flex-wrap: wrap;
   justify-content: space-between;
   font-size: 13px;
-}
-.practiceRow {
-  color: #c2c5bc;
-  margin-top: 10px;
-}
-.practiceRow .tools {
-  gap: 6px;
-  flex-wrap: wrap;
-}
-.practiceRow button {
-  border: 1px solid #ffffff21;
-}
-.practiceRow [aria-pressed="true"] {
-  color: #b6e7cf;
-  background: #22392f;
-  border-color: #486556;
 }
 .moveLine {
   background: #202722;
@@ -1825,12 +1806,8 @@ select {
   .homeSearch {
     flex-wrap: wrap;
   }
-  .modeSwitch button,
-  .practiceRow button {
+  .modeSwitch button {
     padding-inline: 8px;
-  }
-  .practiceRow {
-    gap: 5px;
   }
   .moveLine {
     padding: 8px 12px;
@@ -1976,7 +1953,7 @@ select {
 }
 .drills {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 12px;
   margin: 18px 0 32px;
 }
@@ -2170,8 +2147,7 @@ select {
 .wide .studioStrip .action {
   min-width: 95px;
 }
-.wide .studiohead .tools button,
-.wide .practiceRow button {
+.wide .studiohead .tools button {
   font-size: 14px;
 }
 .wide .viewTools button {
@@ -2202,9 +2178,6 @@ select {
   }
   .wide .necktop {
     gap: 3px;
-  }
-  .wide .practiceRow .tools span {
-    display: none;
   }
   .wide .moveLine {
     font-size: 13px;
@@ -2573,96 +2546,9 @@ select {
 .learningCheck {
   min-height: 44px;
 }
-.learningOverview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px 32px;
-  padding: clamp(17px, 3vw, 32px);
-  border: 1px solid #ffc88f38;
-  border-radius: 16px;
-  background: linear-gradient(112deg, #32271e, #211f1a 68%, #1d211e);
-  margin-bottom: 12px;
-}
-.learningOverview h2 {
-  font-size: clamp(25px, 3vw, 38px);
-  letter-spacing: -0.7px;
-}
-.learningOverview h2 span {
-  display: block;
-  margin-bottom: 6px;
-  color: var(--gold);
-  font:
-    650 12px/1.4 system-ui,
-    sans-serif;
-}
-.learningOverview p {
-  margin: 9px 0 7px;
-  font-size: 13px;
-  color: #d8cbbd;
-}
-.learningOverview progress {
-  display: block;
-  width: min(100%, 270px);
-  height: 7px;
-  background: #ffffff26;
-  border: 0;
-  border-radius: 10px;
-  appearance: none;
-}
-.learningOverview progress::-webkit-progress-bar {
-  background: #ffffff26;
-  border-radius: inherit;
-}
-.learningOverview progress::-webkit-progress-value {
-  background: var(--gold);
-  border-radius: inherit;
-}
-.learningOverview progress::-moz-progress-bar {
-  background: var(--gold);
-  border-radius: inherit;
-}
-.learningOverviewActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-}
-.learningSection {
-  margin-top: 34px;
-}
-.learningSection h2 {
-  scroll-margin-top: 20px;
-  font-size: clamp(29px, 3vw, 40px);
-  letter-spacing: -0.8px;
-}
-.learningSection > p {
-  margin: 7px 0 16px;
-}
 .learningStorageMessage:not(:empty) {
   margin-bottom: 14px;
   color: var(--gold);
-}
-.learningPath,
-.learningExercises {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.learningExercises {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.learningCard {
-  display: flex;
-  gap: 12px;
-  height: 100%;
-  padding: clamp(12px, 1.7vw, 20px);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
 }
 .learningStep {
   display: grid;
@@ -2728,37 +2614,6 @@ select {
 }
 .learningCheck:has(:checked) {
   color: var(--ink);
-}
-@media (max-width: 850px) {
-  .learningOverview {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .learningExercises {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@media (max-width: 600px) {
-  .learningPath,
-  .learningExercises {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .learningSection {
-    margin-top: 28px;
-  }
-}
-
-.learningJump {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 4px 7px;
-  margin-top: 12px;
-}
-.learningJump a {
-  min-height: 44px;
-  color: #e8ddd0;
-}
-.learningJump + .learningSection {
-  margin-top: 20px;
 }
 .learningCredit {
   margin-top: 28px;
@@ -3164,14 +3019,14 @@ label > .pick {
   background: var(--gold);
   color: #201204;
 }
-.speedBox .switch {
+.switch {
   display: flex;
   align-items: center;
   gap: 12px;
   margin: 14px 0 0;
   cursor: pointer;
 }
-.speedBox .switch input {
+.switch input {
   appearance: none;
   flex: none;
   position: relative;
@@ -3184,7 +3039,7 @@ label > .pick {
   background: #ffffff2b;
   transition: background 0.17s;
 }
-.speedBox .switch input:after {
+.switch input:after {
   content: "";
   position: absolute;
   inset: 3px auto auto 3px;
@@ -3194,18 +3049,18 @@ label > .pick {
   background: #fff;
   transition: translate 0.17s;
 }
-.speedBox .switch input:checked {
+.switch input:checked {
   background: #4fb98a;
 }
-.speedBox .switch input:checked:after {
+.switch input:checked:after {
   translate: 17px 0;
 }
 .speedNow small,
-.speedBox .switch small {
+.switch small {
   letter-spacing: 0;
   text-transform: none;
 }
-.speedBox .switch small {
+.switch small {
   display: block;
   margin-top: 2px;
   color: var(--soft);
@@ -3270,12 +3125,709 @@ label > .pick {
   pointer-events: none;
 }
 @media (max-width: 600px) {
-  .practiceRow {
-    justify-content: flex-start;
-    flex-wrap: wrap;
-    gap: 8px;
+}
+
+/* Library: short lists instead of a long page */
+.libraryTabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.libraryTabs button {
+  flex: none;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 10px 10px 0 0;
+  color: var(--soft);
+  font-size: 16px;
+}
+.libraryTabs [aria-selected="true"] {
+  color: var(--ink);
+  box-shadow: inset 0 -3px var(--gold);
+}
+.lessonProgress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: 14px;
+}
+.lessonProgress p {
+  margin: 0;
+}
+.lessonProgress progress {
+  width: 200px;
+  height: 7px;
+  border: 0;
+  border-radius: 10px;
+  background: #ffffff26;
+  appearance: none;
+}
+.lessonProgress progress::-webkit-progress-bar {
+  background: #ffffff26;
+  border-radius: inherit;
+}
+.lessonProgress progress::-webkit-progress-value {
+  background: var(--gold);
+  border-radius: inherit;
+}
+.lessonProgress progress::-moz-progress-bar {
+  background: var(--gold);
+  border-radius: inherit;
+}
+.browser {
+  display: grid;
+  grid-template-columns: minmax(270px, 5fr) 7fr;
+  column-gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.browser li {
+  display: contents;
+}
+.browserRow {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+.browserRow strong {
+  flex: 1;
+  font-weight: 550;
+}
+.browserRow small {
+  color: var(--soft);
+}
+.browserRow > svg {
+  display: none;
+}
+.browserRow[aria-expanded="true"] {
+  background: #ffc88f1c;
+}
+.browserDetail {
+  grid-column: 2;
+  align-self: start;
+  padding: clamp(18px, 2.6vw, 34px);
+  border: 1px solid #ffc88f38;
+  border-radius: 16px;
+  background: linear-gradient(112deg, #32271e, #211f1a 68%, #1d211e);
+}
+.browserDetail h3 {
+  font-size: clamp(24px, 2.6vw, 34px);
+  line-height: 1.15;
+  letter-spacing: -0.6px;
+}
+.browserDetail p {
+  max-width: 60ch;
+  margin: 12px 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: #ded3c5;
+}
+.browserDetail .learningCardActions {
+  padding-top: 8px;
+}
+.learningStep.done {
+  background: var(--gold);
+  color: #2e1f12;
+}
+.learningFilters {
+  margin-bottom: 14px;
+}
+.learningFilters small {
+  color: var(--soft);
+}
+@media (max-width: 700px) {
+  .browser {
+    display: block;
   }
-  .practiceRow .tools {
-    display: contents;
+  .browser li {
+    display: block;
+    border-bottom: 1px solid var(--line);
+  }
+  .browserRow {
+    padding-inline: 8px;
+  }
+  .browserRow > svg {
+    display: block;
+    transition: rotate 0.15s;
+  }
+  .browserRow[aria-expanded="true"] > svg {
+    rotate: 180deg;
+  }
+  .browserDetail {
+    margin: 4px 0 14px;
+  }
+  .browserDetail h3 {
+    display: none;
+  }
+  .browserDetail p:first-of-type {
+    margin-top: 0;
+  }
+  .libraryTabs button {
+    padding-inline: 11px;
+    font-size: 15px;
+  }
+  .lessonProgress progress {
+    width: 100%;
+  }
+}
+
+/* Everything a beginner can ignore, one tap away */
+.flyout {
+  width: min(330px, calc(100vw - 16px));
+  padding: 16px;
+}
+.flyout .switch:first-child {
+  margin-top: 0;
+}
+.flyout > label:not(.switch) {
+  display: block;
+  margin-top: 16px;
+}
+.flyout .pick,
+.flyout .pick button {
+  width: 100%;
+}
+.flyoutActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.flyoutActions button {
+  justify-content: flex-start;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff0d;
+  font-size: 14px;
+}
+.studiohead .tools > button,
+.studiohead .modeSwitch button {
+  min-height: 44px;
+}
+.studiohead .tools > button:not(.outline) {
+  gap: 7px;
+  padding-inline: 12px;
+  font-size: 15px;
+}
+
+/* First-time hints */
+.tip {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 12px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 12px;
+  background: #22392f;
+  color: #e3f4ea;
+}
+.tip p {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: inherit;
+}
+.tip button {
+  flex: none;
+  min-height: 40px;
+  padding: 8px 14px;
+}
+.tip button:last-child {
+  background: #b6e7cf;
+  color: #14251c;
+  border-radius: 9px;
+}
+@media (max-width: 600px) {
+  .tip {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .tip p {
+    flex-basis: 100%;
+  }
+}
+
+/* One, two, three, four. Above the neck, so the first fingering stays in view. */
+.countSpot {
+  position: relative;
+  height: 0;
+}
+.countIn {
+  position: absolute;
+  z-index: 4;
+  bottom: -34px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #201204;
+  font-size: 58px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  translate: -50% 0;
+  pointer-events: none;
+  animation: countBeat 0.28s ease-out;
+}
+@keyframes countBeat {
+  from {
+    scale: 1.16;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .countIn {
+    animation: none;
+  }
+}
+.tag3.capoTag {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #c9d2d6;
+  color: #15191a;
+  font-weight: 700;
+  text-shadow: none;
+  white-space: nowrap;
+}
+.strings .skip,
+.stringName.skip {
+  color: #ffffff5c;
+  text-decoration: line-through;
+}
+
+/* Tuner */
+.tuner {
+  width: min(440px, 95vw);
+}
+.tunerDial {
+  margin: 14px 0;
+  text-align: center;
+}
+.tunerDial strong {
+  display: block;
+  font-size: 92px;
+  line-height: 1;
+}
+.tunerDial > span {
+  color: var(--soft);
+}
+.tunerDial p {
+  min-height: 44px;
+  margin: 12px 0 0;
+  color: var(--ink);
+}
+.tunerScale {
+  position: relative;
+  height: 34px;
+  margin-top: 18px;
+  border-radius: 10px;
+  background: #ffffff0f;
+}
+.tunerScale i {
+  position: absolute;
+  inset: 0 44.2%;
+  border-radius: 6px;
+  background: #35d69240;
+}
+.tunerScale b {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  width: 6px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: #ffb838;
+  transition: left 0.12s;
+}
+.tunerDial.good strong,
+.tunerDial.good p {
+  color: #7ee2b1;
+}
+.tunerDial.good b {
+  background: #7ee2b1;
+}
+.tunerStrings {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.tunerStrings button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-height: 58px;
+  padding: 6px 2px;
+  border-radius: 11px;
+  background: #ffffff0d;
+}
+.tunerStrings [aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--gold);
+}
+.tunerActions {
+  margin-top: 18px;
+}
+.tunerActions button {
+  min-height: 44px;
+}
+
+/* The legend */
+.guideList {
+  margin: 14px 0;
+}
+.guideList div {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  column-gap: 14px;
+  align-items: center;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.guideList span {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+}
+.guideList dt {
+  font-weight: 600;
+}
+.guideList dd {
+  margin: 1px 0 0;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.guideList i,
+.guideList .finger {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.guideList .now,
+.guideList .finger {
+  background: #ffc45e;
+  color: #201204;
+}
+.guideList .next {
+  border: 3px solid #7ee2b1;
+}
+.guideList .open {
+  color: #ffc45e;
+  font-size: 24px;
+}
+.guideList .faded {
+  opacity: 0.4;
+}
+.miniTab {
+  width: 52px;
+}
+.miniTab s {
+  position: relative;
+  width: 100%;
+  border-bottom: 1px solid #aaa99f;
+  color: var(--soft);
+  font-size: 9px;
+  line-height: 12px;
+  text-decoration: none;
+}
+.miniTab u {
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.hero.welcome p {
+  display: block;
+  max-width: 46ch;
+  margin-bottom: 22px;
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* One tidy row of Studio controls on a phone, and comfortable targets everywhere */
+.studiohead small {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.necktop .viewTools button,
+.top nav button,
+.transport .tools button,
+.foot .outline {
+  min-height: 44px;
+}
+.transport .tools button:not(.play) {
+  min-width: 44px;
+}
+.hero .primary,
+.hero .plain {
+  min-height: 46px;
+  margin-block: 0;
+  vertical-align: middle;
+}
+.labControlRow {
+  align-items: end;
+}
+.flyoutActions button {
+  white-space: nowrap;
+}
+.flyoutActions button:last-child {
+  grid-column: span 2;
+}
+.songLine {
+  padding: 3px 0;
+}
+.songLine .entry {
+  padding: 9px 0;
+}
+.songLine .partList {
+  margin-bottom: 8px;
+}
+@media (min-width: 851px) {
+  .songLine .entry .facts {
+    display: inline-flex;
+    margin: 0 0 0 14px;
+  }
+  .songLine .entry .grow > em:first-of-type {
+    display: inline;
+    margin-left: 14px;
+  }
+}
+@media (max-width: 600px) {
+  .studiohead .tools {
+    flex-wrap: nowrap;
+  }
+  .studiohead .modeSwitch button {
+    padding: 8px 10px;
+    white-space: nowrap;
+  }
+  .studiohead .tools > button:not(.outline) {
+    gap: 5px;
+    padding-inline: 8px;
+    font-size: 14px;
+  }
+  .tip {
+    flex-wrap: nowrap;
+  }
+  .tip:has(.outline) {
+    flex-wrap: wrap;
+  }
+  .tip p {
+    flex-basis: 0;
+    font-size: 14px;
+  }
+  .tip:has(.outline) p {
+    flex-basis: 100%;
+  }
+  .tip.quiet {
+    display: none;
+  }
+  .drills {
+    grid-template-columns: 1fr 1fr;
+  }
+  .drills button {
+    padding: 12px;
+    font-size: 14px;
+    gap: 9px;
+    text-align: left;
+  }
+  .learningIntro {
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .learningIntro h1 {
+    font-size: clamp(22px, 6.9vw, 27px);
+    letter-spacing: -1px;
+    white-space: nowrap;
+  }
+  .learningIntro button {
+    flex: none;
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+  .learningFilters,
+  .songFilters > .tools:first-child {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .learningFilters button,
+  .songFilters > .tools:first-child button {
+    flex: none;
+  }
+}
+
+/* Refinements */
+.stage[data-hint="fingers"] .neck,
+.stage[data-hint="fingers"] .simple,
+.stage[data-hint="capo"] .neck,
+.stage[data-hint="tab"] .lane,
+.stage[data-hint="strum"] .lane {
+  box-shadow: inset 0 0 0 2px #7ee2b1;
+}
+.capoChip {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #c9d2d6;
+  color: #15191a;
+  font-weight: 650;
+}
+.foot p b {
+  margin-right: 4px;
+  color: var(--ink);
+}
+.foot .primary {
+  min-height: 44px;
+  padding: 9px 15px;
+  font-size: 14px;
+}
+.switch small {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.browserRow small {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.tunerActions {
+  display: grid;
+  gap: 8px;
+}
+.tunerScale small {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  color: var(--soft);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  translate: 0 -50%;
+}
+.tunerScale small + small {
+  right: 12px;
+  left: auto;
+}
+.songLookup .find input {
+  border: 0;
+  background: none;
+}
+.songLookup h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.songLookup details summary {
+  padding-block: 10px 0;
+}
+@media (min-width: 800px) {
+  #guide {
+    width: min(880px, 95vw);
+  }
+  .guideList {
+    columns: 2;
+    column-gap: 34px;
+  }
+  .guideList div {
+    break-inside: avoid;
+  }
+}
+@media (min-width: 851px) {
+  .songLine:has(.partList) {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .songLine:has(.partList) > .row {
+    flex: 1;
+    min-width: 0;
+  }
+  .songLine .partList {
+    order: -1;
+    flex: none;
+    max-width: 46%;
+    margin: 0;
+    order: 1;
+  }
+}
+@media (max-width: 600px) {
+  .countIn {
+    right: 14px;
+    bottom: 2px;
+    left: auto;
+    width: 64px;
+    height: 64px;
+    font-size: 40px;
+    translate: none;
+  }
+  .songFilters > .tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .songFilters > .tools > * {
+    flex: none;
+  }
+  .foot {
+    align-items: stretch;
+  }
+  .foot .tools {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .foot .tools button {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+/* Messages stay clear of the play controls: at the top, or above them on a phone */
+.toast {
+  top: 88px;
+  bottom: auto;
+}
+@media (max-width: 850px) {
+  .toast {
+    top: auto;
+    bottom: 128px;
+    width: max-content;
+  }
+}
+.songLookup .find {
+  margin-top: 0;
+}
+@media (min-width: 851px) {
+  .playableSongs .songLine:has(.partList) > .row {
+    flex: 0 0 calc(100% - 360px);
+  }
+  .playableSongs .songLine .partList {
+    max-width: 346px;
+    padding: 6px 0;
   }
 }

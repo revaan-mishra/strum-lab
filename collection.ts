@@ -1,6 +1,6 @@
-import { blobDB, read, write } from "./storage";
-import { normalizeSongText } from "./discovery";
-import type { Song } from "./engine";
+import { blobDB, read, write } from "./storage.ts";
+import { normalizeSongText } from "./discovery.ts";
+import type { Song } from "./engine.ts";
 
 // One converted library (thousands of arrangements) kept apart from saved songs.
 // Desktop: the local server hands it over. Website: the reader chooses the file
@@ -264,8 +264,19 @@ export function countChoices(entries: Entry[], filters: Filters) {
 const levels = ["Easier", "Intermediate", "Advanced"];
 const byName = (a: Entry, b: Entry) => a.name.localeCompare(b.name);
 const artist = (e: Entry) => e.artist.replace(/^the /, "");
-export function applyFilters(entries: Entry[], filters: Filters) {
+// Someone looking around, not searching, sees songs they can probably play first.
+const suggested = (e: Entry) =>
+  e.source === "Saved"
+    ? -1
+    : levels.indexOf(levelOf(e.song)) * 2 + (e.source === "Built-in" ? 0 : 1);
+export function applyFilters(
+  entries: Entry[],
+  filters: Filters,
+  searching = false,
+) {
   const kept = entries.filter((e) => passes(e, filters));
+  if (!filters.sort && !searching)
+    return kept.sort((a, b) => suggested(a) - suggested(b));
   if (filters.sort === "Title") return kept.sort(byName);
   if (filters.sort === "Artist")
     return kept.sort(
@@ -279,6 +290,29 @@ export function applyFilters(entries: Entry[], filters: Filters) {
     );
   return kept;
 }
+// "easy songs" is a search for a level as much as for a title.
+export function levelWord(query: string) {
+  const word = normalizeSongText(query)
+    .replace(/\b(songs?|tabs?|chords?|guitar|for|level)\b/g, "")
+    .trim();
+  return /^(beginners?|easy|easier|easiest|simple|starter)$/.test(word)
+    ? "Easier"
+    : /^(intermediate|medium)$/.test(word)
+      ? "Intermediate"
+      : /^(advanced|hard|difficult)$/.test(word)
+        ? "Advanced"
+        : "";
+}
+export function levelSearch(entries: Entry[], query: string) {
+  const level = levelWord(query);
+  return level ? entries.filter((e) => levelOf(e.song) === level) : [];
+}
+export const placeName = (source: string) =>
+  ({
+    "Public collection": "Song library",
+    Collection: "My collection",
+    Saved: "Saved by me",
+  })[source] || source;
 // Open the part that matches the chosen type, not always the first guitar.
 export const partFor = (e: Entry, filters: Filters) =>
   (filters.kind && e.parts.find((s) => kindOf(s) === filters.kind)) || e.song;

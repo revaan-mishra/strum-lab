@@ -153,7 +153,9 @@ export const Lane = React.memo(function Lane({
                     ? "now"
                     : cue?.next.includes(5 - i)
                       ? "next"
-                      : ""
+                      : cue?.skip.includes(5 - i)
+                        ? "skip"
+                        : ""
                 }
               >
                 {v}

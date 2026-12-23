@@ -499,7 +499,7 @@ async function main() {
       }
       await choose(where, "Collection");
       await online
-        .getByRole("heading", { name: `Playable arrangements ${count}` })
+        .getByRole("heading", { name: `Ready to play ${count}` })
         .waitFor();
     };
     const own = "player/strum-lab-library";
@@ -575,9 +575,7 @@ async function main() {
     await button(online, "Settings").click();
     await button(online, "Remove library").click();
     await button(online, "Close settings").click();
-    await online
-      .getByRole("heading", { name: "Playable arrangements 0" })
-      .waitFor();
+    await online.getByRole("heading", { name: "Ready to play 0" }).waitFor();
     assert.equal(
       await online.evaluate(
         (key) => JSON.stringify({ ...localStorage }).includes(key),
@@ -724,10 +722,20 @@ async function main() {
     brisk.on("pageerror", (error) => errors.push(error.message));
     await add(brisk, chartWithRest);
     await brisk.setViewportSize({ width: 1200, height: 900 });
-    const stillTab = button(brisk, "Still tab");
-    const isStill = () => stillTab.getAttribute("aria-pressed");
-    if ((await isStill()) === "false") await stillTab.click();
-    assert.equal(await isStill(), "true");
+    await button(brisk, "More").click();
+    const stillTab = brisk.getByRole("switch", { name: /^Still tab/ });
+    await stillTab.check();
+    await brisk.keyboard.press("Escape");
+    // Play counts in first, so there is time to get a hand on the guitar.
+    await button(brisk, "Play").click();
+    await brisk.locator(".countIn").getByText("1", { exact: true }).waitFor();
+    await brisk.locator(".countIn").getByText("4", { exact: true }).waitFor();
+    await brisk.locator(".countIn").waitFor({ state: "detached" });
+    await button(brisk, "Pause").click();
+    await button(brisk, "Restart").click();
+    await button(brisk, "More").click();
+    await brisk.getByRole("switch", { name: /^Count me in/ }).uncheck();
+    await brisk.keyboard.press("Escape");
     const line = () =>
       brisk.evaluate(() => ({
         x: document.querySelector(".playhead").getBoundingClientRect().x,
@@ -757,6 +765,7 @@ async function main() {
     );
     await brisk.keyboard.press("Escape");
     // The choice control works from the keyboard, inside a dialog too.
+    await button(brisk, "More").click();
     await button(brisk, "Studio settings").click();
     const hand = brisk.getByRole("combobox", { name: /Picking hand/ });
     await hand.focus();
@@ -777,6 +786,38 @@ async function main() {
     console.log(
       "The tab stands still, speed changes while playing, and choices work by keyboard",
     );
+    // The tuner names each string and works without a microphone.
+    const tuning = await setup(await browser.newContext());
+    tuning.on("pageerror", (error) => errors.push(error.message));
+    await nav(tuning, "Home").click();
+    await button(tuning, "Tune up and start").click();
+    const tuner = tuning.getByRole("dialog", { name: "Tuner" });
+    await tuner.getByRole("button", { name: "A, second thickest" }).click();
+    await tuner.getByText("second thickest").waitFor();
+    await tuner.getByRole("button", { name: /start lesson 1/ }).click();
+    await tuning.getByRole("heading", { name: "Open-string walk" }).waitFor();
+    await tuning
+      .getByRole("note")
+      .getByText(/numbers on the neck/i)
+      .waitFor();
+    await button(tuning, "How to read this screen").click();
+    await tuning
+      .getByRole("dialog", { name: "How to read this screen" })
+      .getByText("The top line is the thinnest string", { exact: false })
+      .waitFor();
+    await tuning.keyboard.press("Escape");
+    // Finishing a lesson leads straight to the next one, and Home remembers it.
+    await tuning.getByText("Lesson 1 of 8", { exact: false }).waitFor();
+    await tuning.getByText(/Goal\s*Play two passes/).waitFor();
+    await button(tuning, "Mark practiced").click();
+    await tuning
+      .getByText("Lesson 2 of 8 · Change between two chords")
+      .waitFor();
+    await nav(tuning, "Home").click();
+    await tuning
+      .getByRole("heading", { name: "Change between two chords", exact: true })
+      .waitFor();
+    console.log("Newcomers tune up, reach lesson 1 and can read the screen");
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

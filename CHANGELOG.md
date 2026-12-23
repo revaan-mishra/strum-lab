@@ -2,6 +2,19 @@
 
 # What’s new
 
+## 23 December 2026 · Easier to start, less to scroll
+
+- **New to guitar?** Home asks newcomers and takes them through the tuner to lesson 1.
+- **Tuner.** **Tune** in Studio listens through the microphone, finds the string you’re playing and tells you whether to tighten or loosen it. Without a microphone, it plays each note to match by ear. It follows the tuning of the song.
+- **Count-in.** Play counts at least one bar first, with a number by the neck and a click. If you start in the middle of a bar, the count leads up to that beat. Turn it off under **More → Count me in**.
+- **Lessons that lead on.** Studio shows the goal of the lesson. **Mark practiced** opens the next one, and Home keeps your place.
+- **Capo on the neck.** Songs with a capo show it clamped on the guitar, and chord names match the shapes your hand makes.
+- **Easier songs first.** The song list opens with songs you can probably play. Searching for “easy”, “beginner” or “advanced” finds that level.
+- **Hints when you need them.** One line explains each symbol the first time it appears. It also outlines the part of the screen it is about. The **?** button shows them all again.
+- **A calmer Studio.** Everything beyond Play, speed and loop is under **More**. A full strum no longer lights every string; the strings to leave out are crossed off instead.
+- **A Library that fits the screen.** Lessons, exercises and practice tools each have a tab, with a short list instead of a long page. Nothing was removed.
+- **Plain words.** Labels such as “Timed score” and “Arrangement 9e35409b” are gone, and buttons are larger on phones.
+
 ## 23 December 2026 · See the string, read the fast parts
 
 - **The string to pick lights up.** Gold is the string being played, green is the next one. It shows on the 3D strings, on the string names in the picking-hand close-up and beside the tab, and in the 2D chart. In fingerpicked chords the tab marks the one note to play, not the whole chord.

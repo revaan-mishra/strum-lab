@@ -30,16 +30,18 @@ import {
   warm,
   timeline,
   libraryCompatibility,
+  shapeNames,
   getLegacy,
   fromLesson,
 } from "./engine";
 
 import { read, write, writeBatch } from "./storage";
 
-import { quality, identity } from "./engine";
+import { caution, identity } from "./engine";
 
 import { createRoot } from "react-dom/client";
 
+import { learningPath, type Lesson } from "./learn";
 import { Online } from "./Search";
 import { rankBySearch, recommendSongs } from "./discovery";
 import {
@@ -52,10 +54,13 @@ import {
   countChoices,
   kindOf,
   levelOf,
+  levelSearch,
+  levelWord,
   loadCollection,
   noFilters,
   partFor,
   partName,
+  placeName,
   removeCollection,
   saveCollection,
   slim,
@@ -68,11 +73,16 @@ import { Studio } from "./Studio";
 import { LibraryView } from "./LibraryView";
 import {
   LearningLibrary,
+  lessonFor,
+  lessonOptions,
+  markPracticed,
+  nextLesson,
   practiceKey,
   readPractice,
   normalizePractice,
 } from "./LearningLibrary";
 
+import { Tuner } from "./Tuner";
 import { Editor } from "./Editor";
 
 import { Clip } from "./Clip";
@@ -122,7 +132,9 @@ function App() {
     ),
     [current, select] = useSaved("sl-current", starter),
     [history, log] = useSaved("sl-history", []),
-    [book, mark] = useSaved("sl-marks", []);
+    [book, mark] = useSaved("sl-marks", []),
+    [plays, setPlays] = useSaved("sl-plays", false),
+    [tuning, setTuning] = state(false);
   const [library, setLib] = state<any[]>([]),
     [info, setInfo] = state(""),
     [edit, setEdit] = state<Song | null>(null),
@@ -345,33 +357,72 @@ function App() {
       events[resume.index]
         ? resume.index
         : 0;
+  const practiced = readPractice(),
+    firstLesson = nextLesson(practiced),
+    lesson = lessonFor(song, initial.lesson);
+  const lessonNumber = firstLesson && learningPath.indexOf(firstLesson) + 1;
+  // Someone working through the lessons sees where they are, then the next one.
+  const course = lesson && learningPath.includes(lesson) ? lesson : undefined,
+    upNext = course && practiced.includes(course.id) ? firstLesson : course;
+  function finish(done: Lesson) {
+    if (!markPracticed(done.id))
+      return say("Your progress could not be saved in this browser.");
+    const next = nextLesson(readPractice());
+    if (!next) {
+      say("You’ve practiced every lesson. Pick a song to play next.");
+      return nav("Songs");
+    }
+    open(next.song, lessonOptions(next));
+  }
+  const newcomer = !history.length && !plays && !practiced.length;
   const lastSection = sections.find(
     (s) => s.start <= saved && s.end >= saved,
   )?.name;
   const typed = React.useDeferredValue(query);
-  const found = React.useMemo(
-    () => rankBySearch(entries, typed, (e) => e),
-    [entries, typed],
-  );
+  const found = React.useMemo(() => {
+    const titles = rankBySearch(entries, typed, (e) => e);
+    return [...new Set([...titles, ...levelSearch(entries, typed)])];
+  }, [entries, typed]);
+  // Two arrangements with the same title and artist need a way to tell them apart.
+  const versions = React.useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const e of entries) {
+      const key = e.name + "|" + e.artist;
+      groups.set(key, [...(groups.get(key) || []), e.id]);
+    }
+    const numbers = new Map<string, number>();
+    for (const ids of groups.values())
+      if (ids.length > 1) ids.forEach((id, i) => numbers.set(id, i + 1));
+    return numbers;
+  }, [entries]);
+  // “easy” with no better title match: say what the list shows.
+  const levelNamed = levelWord(typed);
   const counts = React.useMemo(
     () => countChoices(found, filters),
     [found, filters],
   );
   const matches = React.useMemo(
-    () => applyFilters(found, filters),
-    [found, filters],
+    () => applyFilters(found, filters, !!typed.trim()),
+    [found, filters, typed],
   );
   effect(() => setVisibleSongs(40), [query, filters]);
   // First chord changes of the song on Home. Unlabelled tabs show their notes.
   const opening = React.useMemo(() => {
+    const shape = shapeNames(song, events);
     const named = events
-      .map((e) => e.chord || (e.notes.length > 1 ? e.name : e.over || ""))
+      .map((e) =>
+        e.chord
+          ? shape(e.chord)
+          : e.notes.length > 1
+            ? e.name
+            : shape(e.over || ""),
+      )
       .filter((name) => name && name !== "Stack");
     const names = named.length
       ? named
       : events.filter((e) => e.notes.length === 1).map((e) => e.name);
     return names.filter((name, i) => name !== names[i - 1]).slice(0, 4);
-  }, [events]);
+  }, [song, events]);
   const recommendations = React.useMemo(() => {
     // Reading every chart is slow, so the collection is narrowed by its listed chords.
     const chords = new Set(events.map((e) => e.chord || e.over || e.name));
@@ -435,7 +486,7 @@ function App() {
   const publicBass = publicSongs.filter(
     (s) => s.part?.trim().toLowerCase() === "bass",
   ).length;
-  const publicSummary = `${(publicSongs.length - publicBass).toLocaleString()} public guitar arrangements ready${publicBass ? ` · ${publicBass} bass parts listed separately` : ""}`;
+  const publicSummary = `${(publicSongs.length - publicBass).toLocaleString()} guitar parts ready to play`;
   function songLine(entry: Entry, i: number) {
     const s = partFor(entry, filters),
       unsupported = isPublicEntry(s) && s.part?.trim().toLowerCase() === "bass",
@@ -450,20 +501,24 @@ function App() {
           >
             {art(i)}
             <span className="grow">
-              {s.name}
+              {s.name}{" "}
               <em>
-                {s.by || "Unknown artist"} · {entry.source}
+                {s.by || "Unknown artist"}
+                {entry.source !== "Public collection" &&
+                  " · " + placeName(entry.source)}
               </em>
               <em className="facts">
                 <i data-level={levelOf(s)}>{levelOf(s)}</i>
                 <i>{kindOf(s)}</i>
                 {s.tuning && s.tuning !== "Standard" && <i>{s.tuning}</i>}
                 {!!s.capo && <i>Capo {s.capo}</i>}
-                {entry.source !== "Collection" && <i>{quality(s)}</i>}
-                {isPublicEntry(s) && <i>Arrangement {s.id?.slice(-8)}</i>}
+                {versions.has(entry.id) && (
+                  <i>Version {versions.get(entry.id)}</i>
+                )}
+                {caution(s) && <i>{caution(s)}</i>}
                 {unsupported && <i>Unavailable for guitar</i>}
                 {isPublicEntry(s) && s.timed !== undefined && s.timed < 100 && (
-                  <i>Estimated timing</i>
+                  <i>Rhythm is approximate</i>
                 )}
               </em>
             </span>
@@ -529,7 +584,7 @@ function App() {
               : s.group
                 ? "Collection"
                 : "Built-in"}
-            {" · " + (reason || s.speed + " BPM · " + quality(s))}
+            {" · " + (reason || s.speed + " BPM")}
             {s.capo ? " · Capo " + s.capo : ""}
           </em>
         </span>
@@ -669,15 +724,13 @@ function App() {
                 search(query);
               }}
             >
-              <Find q={query} set={search} text="Search for a song or artist" />
+              <Find q={query} set={search} text="Song or artist" />
               <button className="primary">Find songs</button>
             </form>
-            <p role="status">
-              {publicStatus || `${publicSummary} · search titles or artists`}
-            </p>
+            <p role="status">{publicStatus || publicSummary}</p>
             {query.trim() && (
               <section className="homeMatches" aria-label="Playable matches">
-                <h3>Playable matches</h3>
+                <h3>Songs you can play</h3>
                 {found.slice(0, 6).map(songLine)}
                 {found.length > 6 && (
                   <button
@@ -691,44 +744,83 @@ function App() {
                   </button>
                 )}
                 {!found.length && (
-                  <p>No playable matches. Find songs to search chart sites.</p>
+                  <p>
+                    Nothing here yet. Press Find songs to look on chart sites.
+                  </p>
                 )}
               </section>
             )}
 
-            <div className="hero">
-              <div className="eyebrow">
-                <span className="dot" />{" "}
-                {history.length
-                  ? "Pick up where you left off"
-                  : "Your first session"}
+            {upNext ? (
+              <div className="hero welcome">
+                <div className="eyebrow">
+                  <span className="dot" /> Lesson{" "}
+                  {learningPath.indexOf(upNext) + 1} of {learningPath.length}
+                </div>
+                <h2>{upNext.title}</h2>
+                <p>{upNext.description}</p>
+                <button
+                  className="primary"
+                  onClick={() => open(upNext.song, lessonOptions(upNext))}
+                >
+                  <Play size={16} fill="currentColor" /> Start lesson
+                </button>
+                <button className="plain" onClick={() => nav("Library")}>
+                  All lessons
+                </button>
               </div>
-              <h2>{song.name}</h2>
-              <p>
-                {song.by} <i /> {song.speed} BPM <i /> {quality(song)}
-                {saved ? " · " + lastSection : ""}
-              </p>
-              <div className="chords">
-                {opening.map((name, i) => (
-                  <b key={i}>{name}</b>
-                ))}
+            ) : newcomer && firstLesson ? (
+              <div className="hero welcome">
+                <h2>New to guitar?</h2>
+                <p>
+                  Tune up, then play your first notes. Lesson 1 takes about{" "}
+                  {firstLesson.minutes} minutes and uses no chords.
+                </p>
+                <button className="primary" onClick={() => setTuning(true)}>
+                  <Play size={16} fill="currentColor" /> Tune up and start
+                </button>
+                <button className="plain" onClick={() => setPlays(true)}>
+                  I already play
+                </button>
               </div>
-              <button
-                className="primary"
-                onClick={() =>
-                  open(song, {
-                    index: saved,
-                    speed: saved ? resume.speed : 100,
-                  })
-                }
-              >
-                <Play size={16} fill="currentColor" />{" "}
-                {saved ? "Resume · " + lastSection : "Open song"}
-              </button>
-              <button className="plain" onClick={() => open(song)}>
-                Start over
-              </button>
-            </div>
+            ) : (
+              <div className="hero">
+                <div className="eyebrow">
+                  <span className="dot" />{" "}
+                  {history.length
+                    ? "Pick up where you left off"
+                    : "A song to start with"}
+                </div>
+                <h2>{song.name}</h2>
+                <p>
+                  {song.by} <i /> {levelOf(song)} <i /> {song.speed} BPM
+                  {saved ? " · " + lastSection : ""}
+                </p>
+                <div className="chords">
+                  {opening.map((name, i) => (
+                    <b key={i}>{name}</b>
+                  ))}
+                </div>
+                <button
+                  className="primary"
+                  onClick={() =>
+                    open(song, {
+                      index: saved,
+                      // A first try at a new song starts slowly.
+                      speed: saved ? resume.speed : history.length ? 100 : 70,
+                    })
+                  }
+                >
+                  <Play size={16} fill="currentColor" />{" "}
+                  {saved ? "Resume · " + lastSection : "Open song"}
+                </button>
+                {saved > 0 && (
+                  <button className="plain" onClick={() => open(song)}>
+                    Start over
+                  </button>
+                )}
+              </div>
+            )}
             <div className="drills">
               <button
                 onClick={() =>
@@ -760,6 +852,16 @@ function App() {
                 <Guitar />
                 Warm up
               </button>
+              <button
+                onClick={() =>
+                  firstLesson
+                    ? open(firstLesson.song, lessonOptions(firstLesson))
+                    : nav("Library")
+                }
+              >
+                <BookOpen />
+                {lessonNumber ? "Lesson " + lessonNumber : "All lessons"}
+              </button>
             </div>
             <div className="columns">
               <section>
@@ -774,7 +876,7 @@ function App() {
                     <span className="grow">
                       {s.name}
                       <em>
-                        {s.by} · {quality(s)}
+                        {s.by} · {levelOf(s)}
                       </em>
                     </span>
                     <Play size={16} />
@@ -830,7 +932,7 @@ function App() {
               >
                 <p role="status">
                   {publicStatus ||
-                    `${publicSummary} · charts download when you press Play`}
+                    `${publicSummary}. Try “easy”, a title or an artist.`}
                 </p>
                 <SongFilters
                   filters={filters}
@@ -838,13 +940,14 @@ function App() {
                   counts={counts}
                 />
                 <h3>
-                  Playable arrangements <small>{matches.length}</small>
+                  {levelNamed ? levelNamed + " songs" : "Ready to play"}{" "}
+                  <small>{matches.length}</small>
                 </h3>
                 {!matches.length && (
                   <p role="status">
                     {found.length
                       ? "No song fits all of these filters."
-                      : `No playable arrangements match “${query}”.`}
+                      : `Nothing here matches “${query}” yet. Try Search online.`}
                   </p>
                 )}
                 {matches.slice(0, visibleSongs).map(songLine)}
@@ -864,38 +967,53 @@ function App() {
           <Studio
             key={initial.id}
             {...{ song, initial, open, append, say, library, back, setBack }}
+            lesson={lesson}
+            place={
+              course &&
+              `Lesson ${learningPath.indexOf(course) + 1} of ${learningPath.length} · ${course.title}`
+            }
+            finish={course && (() => finish(course))}
             edit={() => setEdit({ ...song })}
           />
         )}
         {page === "Library" && (
           <>
-            <LearningLibrary open={open} onSongs={() => nav("Songs")} />
-            {library.length > 0 && location.hostname === "127.0.0.1" && (
-              <section
-                className="panel"
-                aria-label="Personal media on this computer"
-              >
-                <LibraryView
-                  key={page}
-                  {...{
-                    library,
-                    info,
-                    scan,
-                    mark,
-                    book,
-                    open,
-                    song,
-                    say,
-                    add,
-                    setEdit,
-                  }}
-                  jam={false}
-                />
-              </section>
-            )}
+            <LearningLibrary
+              open={open}
+              onSongs={() => nav("Songs")}
+              media={
+                library.length > 0 &&
+                location.hostname === "127.0.0.1" && (
+                  <section aria-label="Personal media on this computer">
+                    <LibraryView
+                      key={page}
+                      {...{
+                        library,
+                        info,
+                        scan,
+                        mark,
+                        book,
+                        open,
+                        song,
+                        say,
+                        add,
+                        setEdit,
+                      }}
+                      jam={false}
+                    />
+                  </section>
+                )
+              }
+            />
           </>
         )}
       </main>
+      {tuning && firstLesson && (
+        <Tuner
+          done={() => open(firstLesson.song, lessonOptions(firstLesson))}
+          close={() => setTuning(false)}
+        />
+      )}
       {edit && <Editor item={edit} close={() => setEdit(null)} save={store} />}
       <dialog id="settings" aria-label="Your data">
         <div className="row">

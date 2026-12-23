@@ -93,3 +93,56 @@ test("all technique tags survive parsing and Score honors attack direction", () 
   assert.equal(score.byEvent[0][0].dir, "u");
   assert.equal(score.byEvent[1][0].dir, "x");
 });
+
+test("a capo song names the shapes the hand makes, not the chords it sounds", () => {
+  const { shapeNames } = require("../engine.ts");
+  const names = (text) => {
+    const song = {
+      name: "Capo",
+      by: "Test",
+      text,
+      speed: 80,
+      unit: 1,
+      meter: 4,
+      capo: 2,
+    };
+    return shapeNames(song, timeline(song).events);
+  };
+  // An open E minor shape at capo 2 sounds F# minor.
+  const sounding = names("{c:F#m}6:0+5:2+4:2+3:0+2:0+1:0/4");
+  assert.equal(sounding("F#m7"), "Em7");
+  assert.equal(sounding("E/G#"), "D/F#");
+  // This tab already prints the shape, so it is left alone.
+  assert.equal(names("{c:Em}6:0+5:2+4:2+3:0+2:0+1:0/4")("Em"), "Em");
+});
+
+test("looking around shows easier songs first, and level words find a level", () => {
+  const {
+    applyFilters,
+    buildEntries,
+    levelSearch,
+    noFilters,
+  } = require("../collection.ts");
+  const songs = ["Advanced", "Easier", "Intermediate"].map((level) => ({
+    id: level,
+    name: level + " tune",
+    by: "Test",
+    text: "G",
+    speed: 90,
+    level,
+  }));
+  const entries = buildEntries([], [], [], songs);
+  const levels = (list) => list.map((e) => e.song.level);
+  assert.deepEqual(levels(applyFilters(entries, noFilters)), [
+    "Easier",
+    "Intermediate",
+    "Advanced",
+  ]);
+  assert.deepEqual(levels(applyFilters(entries, noFilters, true)), [
+    "Advanced",
+    "Easier",
+    "Intermediate",
+  ]);
+  assert.deepEqual(levels(levelSearch(entries, "easy songs")), ["Easier"]);
+  assert.deepEqual(levelSearch(entries, "easy rider blues"), []);
+});

@@ -1,5 +1,7 @@
 import { digits, type Picking } from "./fingerstyle";
-import { Pick, Speed } from "./Controls";
+import { Flyout, Pick, Speed, Switch } from "./Controls";
+import { Guide, Tips } from "./Guide";
+import { Tuner } from "./Tuner";
 import React, {
   useState as state,
   useEffect as effect,
@@ -8,8 +10,14 @@ import React, {
 } from "react";
 
 import {
-  BookOpen,
+  Check,
   ChevronRight,
+  CircleHelp,
+  Gauge,
+  Maximize,
+  Music2,
+  Pencil,
+  Settings2,
   Play,
   Pause,
   SkipBack,
@@ -19,12 +27,17 @@ import {
   SlidersHorizontal,
   X,
   RotateCcw,
-  Volume2,
   Timer,
 } from "lucide-react";
 
 import { soundStroke } from "./preview";
-import { timeline, songStringNames, type Event } from "./engine";
+import {
+  caution,
+  shapeNames,
+  timeline,
+  songStringNames,
+  type Event,
+} from "./engine";
 
 import { Lane } from "./Lane";
 
@@ -39,6 +52,7 @@ import {
   barStarts,
   moveInto,
   clockFor,
+  countIn,
   cueAt,
   type Cue,
   type Stroke,
@@ -70,18 +84,23 @@ export function Studio({
   back,
   setBack,
   edit,
+  lesson,
+  place,
+  finish,
 }: any) {
   const { events: E, sections, total } = memo(() => timeline(song), [song]),
     end = E.length - 1;
   // The chord a player would name at each step, and where the hand changes next.
   const { labels, turns, phrases, barOf } = memo(() => {
     const grip = E.map((e) => e.notes.map((n) => n.s + ":" + n.f).join());
+    // With a capo, name the shape the hand makes, which is what the neck shows.
+    const shape = shapeNames(song, E);
     const labels = E.map((e) =>
       e.chord
-        ? e.chord
+        ? shape(e.chord)
         : e.notes.length > 1 && e.name !== "Stack"
           ? e.name
-          : e.over || "",
+          : shape(e.over || ""),
     );
     // turns[i]: the next step with different notes. Rests are passed over.
     const turns: number[] = Array(E.length).fill(-1);
@@ -150,6 +169,10 @@ export function Studio({
     [guide, G] = state(mode === "Learn"),
     [climb, setClimb] = state(false),
     [paged, setPaged] = useSaved("sl-paged", null),
+    [countInOn, setCountIn] = useSaved("sl-count-in", true),
+    [ready, setReady] = state(0),
+    [tuner, setTuner] = state(false),
+    [pointed, setPointed] = state(""),
     [volume, mix] = state(0.55);
   const [rhythm, setRhythm] = state(!!initial.rhythm);
   const cues = mode === "Learn" && !rhythm;
@@ -216,6 +239,7 @@ export function Studio({
     audio.timbre = sound;
     try {
       r.neck = new LiveNeck();
+      r.neck.setCapo(song.capo || 0);
       r.neck.onTap = async (i: number) => {
         await audio.ready();
         await audio.prepareNotes(E[r.idx].notes.map((n) => n.m));
@@ -262,16 +286,29 @@ export function Studio({
     if (!n.transport) {
       n.fingers = handFor(score.strokes, ev.tick);
       n.digits = null;
-      n.cue = cues ? cueAt(score, E[idx].tick) : null;
+      // The same moment and range as the tab below.
+      n.cue = cues
+        ? cueAt(
+            score,
+            tick,
+            E[hi].tick + E[hi].duration - trimB,
+            loop ? E[lo].tick + trimA : undefined,
+          )
+        : null;
     }
     n.still = still;
     n.hands = hands;
     n.cues = cues && !hide;
     n.aim(destination, phrases[idx]);
     if (!n.transport || n.last !== ev) n.set(ev, next);
-    else n.dirty = true;
+    else {
+      n.dirty = true;
+      if (!n.transport) n.render();
+    }
   }, [
     idx,
+    // While paused, going back within one step changes the strings to pick.
+    playing ? -1 : tick,
     zoom,
     hands,
     flat,
@@ -368,6 +405,17 @@ export function Studio({
       return false;
     }
   }
+  // The number to say out loud before the music starts. 0 hides it.
+  function showCount(n: number) {
+    if (r.counting === n) return;
+    r.counting = n;
+    setReady(n);
+  }
+  function openTuner() {
+    stop();
+    off();
+    setTuner(true);
+  }
   function stop(save = true) {
     r.generation++;
     r.pending = false;
@@ -393,6 +441,7 @@ export function Studio({
       r.neck.dirty = true;
       r.neck.render();
     }
+    showCount(0);
     clearInterval(r.scheduler);
     clearTimeout(r.backTimer);
     r.wait = false;
@@ -448,7 +497,7 @@ export function Studio({
       Math.max(0, delay * 1000),
     );
   }
-  async function start(capture = false, previewIndex?: number) {
+  async function start(capture = false, previewIndex?: number, carry = false) {
     const listenStep = previewIndex !== undefined;
     if (r.preview) stop(false);
     if (r.running || r.pending) return;
@@ -481,16 +530,22 @@ export function Studio({
             : E[hi].tick + E[hi].duration - trimB,
         span = to - from;
       if (span <= 0) throw Error("Choose a longer passage.");
-      const lead =
-        !listenStep && r.lead && loop && !capture && resumeTick === from;
-      let origin =
-          audio.now() +
-          (capture ? seconds * 4 + 0.09 : lead ? seconds + 0.085 : 0.085),
+      // Time to get a hand on the guitar: a full bar, or one beat between rounds.
+      const lead = r.lead && loop && resumeTick === from,
+        at = beatAt(song, resumeTick),
+        clockAt = clockFor(song).secondsAt,
+        gap =
+          (clockAt(resumeTick + at.unit) - clockAt(resumeTick)) /
+            (speed / 100) || seconds;
+      let counts: { before: number; say: number }[] = [];
+      if (capture || (!listenStep && countInOn && !carry))
+        counts = countIn(song, resumeTick, gap);
+      else if (!listenStep && lead) counts = [{ before: gap, say: 0 }];
+      if (lead) r.lead = false;
+      let origin = audio.now() + (counts[0]?.before || 0) + 0.085,
         pass = 0;
-      if (lead) {
-        audio.click(origin - seconds, true, bank);
-        r.lead = false;
-      }
+      for (const { before, say } of counts)
+        audio.click(origin - before, say < 2, bank);
       if (capture) {
         const rec = (r.rec = new MediaRecorder(r.stream)),
           chunks: Blob[] = [];
@@ -505,8 +560,6 @@ export function Studio({
         r.captureStart = Date.now();
         rec.start();
         R(true);
-        for (let k = 4; k > 0; k--)
-          audio.click(origin - k * seconds, k === 4, bank);
       }
       r.running = true;
       r.preview = listenStep;
@@ -559,8 +612,11 @@ export function Studio({
       function frame() {
         if (!r.running || generation !== r.generation) return;
         const now = audio.now();
-        r.played += now - r.last;
-        r.elapsed += now - r.last;
+        // Counting in is not practice time.
+        if (capture || now > origin) {
+          r.played += now - r.last;
+          r.elapsed += now - r.last;
+        }
         r.last = now;
         clock(Math.floor(r.elapsed));
         if (initial.limit && r.elapsed >= initial.limit) {
@@ -577,8 +633,7 @@ export function Studio({
             return;
           }
           if (time < 0) {
-            if (capture || lead)
-              hint("Count in · " + Math.ceil(-time / seconds));
+            showCount(counts.findLast((c) => c.before >= -time)?.say || 0);
             // The picking hand swings in, so the first strum has a wind-up.
             const n = r.neck;
             if (n && !r.flat && !r.hidden && !n.still && strokes[0]) {
@@ -591,7 +646,7 @@ export function Studio({
               n.render();
             }
           } else {
-            if ((lead || capture) && which === -1) hint("");
+            showCount(0);
             const lap = Math.floor(time / score.span);
             const t = Math.min(
               to - 0.0001,
@@ -744,7 +799,7 @@ export function Studio({
     r.carryOn = false;
     const played = r.played;
     stop(false);
-    start().then(() => (r.played += played));
+    start(false, undefined, true).then(() => (r.played += played));
   }, [speed]);
   r.climb = climb && speed < 100 ? () => setSpeed(Math.min(100, speed + 5)) : 0;
   function toggleClimb(on: boolean) {
@@ -920,8 +975,16 @@ export function Studio({
       <div className="row wrap studiohead">
         <div>
           <small>
-            {quality(song)} · {song.by} · {song.tuning || "Standard"}{" "}
-            {song.capo ? "· Capo " + song.capo : ""}
+            {[
+              place || song.by,
+              song.tuning && song.tuning !== "Standard" && song.tuning,
+              caution(song),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+            {!!song.capo && (
+              <b className="capoChip">Capo on fret {song.capo}</b>
+            )}
           </small>
           <h2>{song.name}</h2>
         </div>
@@ -937,111 +1000,135 @@ export function Studio({
               </button>
             ))}
           </div>
-          <button title="Fullscreen (F)" onClick={fullscreen}>
-            ⛶
-          </button>
-          <button
-            aria-pressed={record}
-            className={"outline " + (record ? "rec" : "")}
-            onClick={() => {
-              if (record) stop();
-              else {
-                stop();
-                start(true);
-              }
-            }}
-          >
-            <span className="red" />
-            {record ? "Stop take" : "Record"}
-          </button>
-          <button
-            className="gear"
-            title="Studio settings"
-            aria-label="Studio settings"
-            onClick={() => {
-              stop();
-              off();
-              $("options").showModal();
-            }}
-          >
-            <SlidersHorizontal size={20} />
-          </button>
-        </div>
-      </div>
-      <div className="practiceRow">
-        <div className="tools">
-          <button
-            aria-pressed={guide}
-            onClick={() => {
-              stop();
-              if (!guide && mic) off();
-              G(!guide);
-            }}
-          >
-            <Volume2 size={15} /> Guide guitar
-          </button>
-          {mode === "Learn" && (
-            <button
-              aria-pressed={rhythm}
-              onClick={() => {
-                stop();
-                off();
-                G(true);
-                setRhythm(!rhythm);
-              }}
-            >
-              Rhythm only
+          {record && (
+            <button className="outline rec" aria-pressed onClick={() => stop()}>
+              <span className="red" /> Stop recording
             </button>
           )}
-          <button
-            aria-pressed={pages}
-            title="Keep the tab still and turn it like a page"
-            onClick={() => setPaged(!pages)}
-          >
-            <BookOpen size={15} /> Still tab
+          <button onClick={openTuner}>
+            <Gauge size={17} /> Tune
           </button>
-          {(goal >= 0 || inChange) && (
-            <button aria-pressed={inChange} onClick={changeLoop}>
-              <Repeat2 size={15} />
-              {inChange ? "Back to song" : "Loop this change"}
-            </button>
-          )}
-        </div>
-        {E.some((e) => e.notes.length > 1) && (
-          <div className="tools">
-            <span>
-              {pattern === "Score"
-                ? song.parts
-                  ? "Written part"
-                  : song.patterns
-                    ? "Study rhythm"
-                    : "Estimated timing"
-                : pattern === "Once"
-                  ? "One stroke per change"
-                  : "Practice groove"}
-            </span>
-            <button
-              onClick={() => {
+          <button
+            aria-label="How to read this screen"
+            title="How to read this screen"
+            onClick={() => $("guide").showModal()}
+          >
+            <CircleHelp size={20} />
+          </button>
+          <Flyout label="More" icon={<SlidersHorizontal size={17} />}>
+            <Switch
+              label="Count me in"
+              help="Clicks one bar before the music starts"
+              on={countInOn}
+              set={setCountIn}
+            />
+            <Switch
+              label="Hear the guitar"
+              help="Turn it off to play that part yourself"
+              on={guide}
+              set={(on) => {
                 stop();
-                P(pattern === "Score" ? "Once" : "Score");
+                if (on && mic) off();
+                G(on);
               }}
-            >
-              {pattern === "Score" ? "Simplify" : "Restore original"}
-            </button>
-            {pattern === "Once" && (
+            />
+            <Switch
+              label="Still tab"
+              help="The tab turns like a page instead of sliding"
+              on={pages}
+              set={setPaged}
+            />
+            {mode === "Learn" && (
+              <Switch
+                label="Rhythm only"
+                help="Muted strums, so you can work on your strumming hand"
+                on={rhythm}
+                set={(on) => {
+                  stop();
+                  off();
+                  G(true);
+                  setRhythm(on);
+                }}
+              />
+            )}
+            {E.some((e) => e.notes.length > 1) && (
+              <label>
+                Strumming
+                <Pick
+                  value={pattern}
+                  onChange={(e) => {
+                    stop();
+                    P(e.target.value);
+                  }}
+                >
+                  <option value="Score">
+                    {quality(song) === "Chord sketch"
+                      ? "Simple beat"
+                      : "As written"}
+                  </option>
+                  <option value="Once">One strum per chord</option>
+                  <option value="Groove">Easy strumming pattern</option>
+                </Pick>
+              </label>
+            )}
+            <div className="flyoutActions">
               <button
+                data-close
                 onClick={() => {
                   stop();
-                  P("Groove");
+                  start(true);
                 }}
               >
-                Try groove
+                <span className="red" /> Record
               </button>
-            )}
-          </div>
-        )}
+              <button
+                data-close
+                onClick={() => {
+                  stop();
+                  off();
+                  $("range").showModal();
+                }}
+              >
+                <Music2 size={17} /> Loop & backing
+              </button>
+              <button
+                data-close
+                onClick={() => {
+                  stop();
+                  off();
+                  edit();
+                }}
+              >
+                <Pencil size={17} /> Edit chart
+              </button>
+              <button data-close title="Fullscreen (F)" onClick={fullscreen}>
+                <Maximize size={17} /> Full screen
+              </button>
+              <button
+                data-close
+                onClick={() => {
+                  stop();
+                  off();
+                  $("options").showModal();
+                }}
+              >
+                <Settings2 size={17} /> Studio settings
+              </button>
+            </div>
+          </Flyout>
+        </div>
       </div>
-      <div className="stage">
+      <Tips
+        key={String(tuner)}
+        quiet={playing}
+        numbers={E.some((e) => e.notes.length > 0 && e.notes.length < 4)}
+        strums={score.strokes.some((a) => a.hits.length > 3 && !a.bare)}
+        capo={song.capo || 0}
+        cues={cues}
+        tune={openTuner}
+        point={setPointed}
+      />
+      <div className="stage" data-hint={pointed}>
         <div className="studioStrip">
           <span className="count srOnly">
             Count {beat + 1} / {count}
@@ -1106,6 +1193,13 @@ export function Studio({
             </button>
           </div>
         </div>
+        <div className="countSpot" aria-hidden>
+          {ready > 0 && (
+            <b className="countIn" key={ready}>
+              {ready}
+            </b>
+          )}
+        </div>
         <div
           className={
             "neck " +
@@ -1130,6 +1224,7 @@ export function Studio({
                 next={cues ? destination : undefined}
                 cue={cue}
                 left={left}
+                capo={song.capo}
               />
             )}
           </div>
@@ -1242,8 +1337,13 @@ export function Studio({
         <p aria-live="polite">
           {mic && <meter max="1" value={meter} />}{" "}
           {msg ||
+            (lesson && (
+              <>
+                <b>Goal</b> {lesson.goal}
+              </>
+            )) ||
             song.tip ||
-            "Tap a step to hear it · Shift-click another to loop · Space to play"}
+            "Tap a step in the tab to hear it."}
         </p>
         <div className="tools">
           {/^https:\/\//i.test(song.link || "") && (
@@ -1251,28 +1351,33 @@ export function Studio({
               Tutorial <ArrowUpRight size={15} />
             </a>
           )}
-          <button
-            onClick={() => {
-              stop();
-              off();
-              edit();
-            }}
-          >
-            Edit chart
-          </button>
-          <button
-            className="outline"
-            onClick={() => {
-              stop();
-              off();
-              $("range").showModal();
-            }}
-          >
-            Loop & backing
-          </button>
+          {(goal >= 0 || inChange) && (
+            <button
+              className="outline"
+              aria-pressed={inChange}
+              onClick={changeLoop}
+            >
+              <Repeat2 size={16} />
+              {inChange ? "Back to song" : "Loop this change"}
+            </button>
+          )}
+          {finish && (
+            <button
+              className="outline"
+              onClick={() => {
+                stop();
+                off();
+                finish();
+              }}
+            >
+              <Check size={16} /> Mark practiced
+            </button>
+          )}
         </div>
       </div>
       {take && <Clip id={take} />}
+      <Guide />
+      {tuner && <Tuner song={song} close={() => setTuner(false)} />}
       <dialog id="range" aria-label="Loop and backing">
         <div className="row">
           <h3>Loop &amp; backing</h3>
@@ -1283,7 +1388,7 @@ export function Studio({
         <div className="formgrid">
           {" "}
           <label>
-            First event
+            From step
             <input
               type="number"
               min="1"
@@ -1303,7 +1408,7 @@ export function Studio({
             />
           </label>
           <label>
-            Last event
+            To step
             <input
               type="number"
               min={lo + 1}
@@ -1337,7 +1442,7 @@ export function Studio({
                 },
                 (_, i) => (
                   <option key={i} value={i * beatAt(song, E[lo].tick).unit}>
-                    {i + 1} of first event
+                    Beat {i + 1} of the first step
                   </option>
                 ),
               )}
@@ -1370,7 +1475,7 @@ export function Studio({
                 .filter((o) => lo !== hi || o.v + trimA < E[hi].duration)
                 .map(({ i, v }) => (
                   <option key={i} value={v}>
-                    {i + 1} of last event
+                    Beat {i + 1} of the last step
                   </option>
                 ))}
             </Pick>
@@ -1515,7 +1620,7 @@ export function Studio({
         </label>
         <div className="tools wrap">
           <button className="outline" onClick={() => (mic ? off() : connect())}>
-            {mic ? "Stop input check" : "Check input & tuning"}
+            {mic ? "Stop" : "Check microphone"}
           </button>
           {mic && (
             <>
@@ -1525,9 +1630,8 @@ export function Studio({
           )}
         </div>
         <p>
-          {song.tuning || "String tuning"}, thickest first ·{" "}
-          {songStringNames(song).join(" ")}. Mute the strings to check for
-          background noise, then pick one at a time.
+          Tuning for this song, thickest string first:{" "}
+          {songStringNames(song).join(" ")}.
         </p>
 
         <button
@@ -1648,11 +1752,13 @@ function ChordChart({
   next,
   left,
   cue,
+  capo,
 }: {
   event: Event;
   next?: Event;
   left: boolean;
   cue?: Cue;
+  capo?: number;
 }) {
   const frets = (e?: Event) =>
     e ? e.notes.filter((n) => n.f > 0).map((n) => n.f) : [];
@@ -1688,6 +1794,11 @@ function ChordChart({
       aria-label={`Chord diagram for ${event.name}${next ? `, with ${next.name} outlined next` : ""}. Empty circles are open strings, crosses are skipped strings.`}
       role="img"
     >
+      {!!capo && base === 1 && (
+        <text x={145} y={13}>
+          Capo {capo}
+        </text>
+      )}
       {Array.from({ length: rows + 1 }, (_, j) => (
         <g key={j}>
           <path

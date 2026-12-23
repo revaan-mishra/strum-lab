@@ -58,6 +58,20 @@ export function beatAt(song: Song, tick: number) {
     bar: 1 + Math.floor(pos / size),
   };
 }
+// The beats to count before playing from here: at least a bar, and never too short to
+// get a hand on the guitar. Starting inside a bar, the numbers lead up to that beat.
+export function countIn(song: Song, tick: number, gap: number, least = 1.6) {
+  const { count, unit, phase, beat } = beatAt(song, tick),
+    inside = (phase % unit) / unit;
+  let beats = count;
+  while (beats * gap < least) beats += count;
+  return Array.from({ length: beats }, (_, i) => {
+    const back = beats - i - (inside ? 1 : 0),
+      at = (((beat - back) % count) + count) % count;
+    // Seconds before the first note, and the number to say.
+    return { before: (back + inside) * gap, say: at + 1 };
+  });
+}
 // Tick of every bar line, following pickups and meter changes.
 export function barStarts(song: Song, total: number) {
   const out: number[] = [];
@@ -392,6 +406,7 @@ export type Cue = {
   next: number[];
   key: string;
   ahead?: number; // When the next stroke starts.
+  skip: number[]; // Strings a strum leaves out.
 };
 export function cueAt(
   score: Pick<Score, "strokes">,
@@ -419,9 +434,21 @@ export function cueAt(
   const next = ahead && ahead.hits.length < 4 ? ahead.hits.map((n) => n.s) : [];
   const until = ahead && ahead.tick > tick ? ahead.tick : playing?.end;
   const late = sounding && tick - sounding.tick > (until! - sounding.tick) / 2;
-  const now = sounding
-    ? sounding.hits.map((n) => n.s).filter((s) => !late || !next.includes(s))
+  // A strum lights no strings: what matters is which ones it leaves out.
+  const strum = sounding && sounding.hits.length > 3 && sounding.dir !== "p";
+  const skip = strum
+    ? [0, 1, 2, 3, 4, 5].filter((s) => !sounding.hits.some((n) => n.s === s))
     : [];
+  const now =
+    sounding && !strum
+      ? sounding.hits.map((n) => n.s).filter((s) => !late || !next.includes(s))
+      : [];
   const then = next.filter((s) => !now.includes(s));
-  return { now, next: then, key: now + "|" + then, ahead: ahead?.tick };
+  return {
+    now,
+    next: then,
+    key: [now, then, skip].join("|"),
+    ahead: ahead?.tick,
+    skip,
+  };
 }

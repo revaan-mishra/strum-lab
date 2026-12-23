@@ -59,7 +59,8 @@ const { chromium } = require("playwright"),
             .filter(
               (e) =>
                 visible(e) &&
-                !e.closest(".tabs") &&
+                // Rows that scroll sideways on purpose.
+                !e.closest(".tabs,.songFilters,.learningFilters") &&
                 e.getBoundingClientRect().right > innerWidth + 2,
             )
             .map((e) => e.outerHTML.slice(0, 65));
@@ -116,6 +117,9 @@ const { chromium } = require("playwright"),
       assert.equal(await tab(name).getAttribute("aria-current"), "page");
       await inspect(name);
       if (name === "Studio") {
+        const more = p.getByRole("button", { name: "More", exact: true });
+        await more.click();
+        await inspect("Studio options");
         await p.getByRole("button", { name: "Studio settings" }).click();
         const settings = p.getByRole("dialog", { name: "Studio settings" });
         await settings.waitFor();
@@ -152,10 +156,13 @@ const { chromium } = require("playwright"),
 
         await p.context().setOffline(true);
         try {
-          const record = p.getByRole("button", { name: "Record", exact: true });
-          await record.click();
+          await more.click();
+          await p.getByRole("button", { name: "Record", exact: true }).click();
           await p.getByText(/microphone access/i).waitFor();
-          assert.equal(await record.getAttribute("aria-pressed"), "false");
+          assert.equal(
+            await p.getByRole("button", { name: "Stop recording" }).count(),
+            0,
+          );
           await play.click();
           await pause.waitFor();
           await pause.click();

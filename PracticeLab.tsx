@@ -622,15 +622,12 @@ export function PracticeLab({ onStudio }: { onStudio: (id: string) => void }) {
   }
 
   return (
-    <section className="learningSection" aria-labelledby="practice-lab">
-      <h2 id="practice-lab" tabIndex={-1}>
-        Practice lab
-      </h2>
+    <section aria-label="Practice tools">
       <div className="labWorkbench">
         <div
           className="labTabs"
           ref={tabs}
-          aria-label="Practice experiments"
+          aria-label="Tools"
           role="tablist"
           onKeyDown={handleKeys}
         >

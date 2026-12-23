@@ -227,6 +227,7 @@ class HandRig {
     const plate = make(new T.ShapeGeometry(guard), 0x21110d, 0, -0.135, 0);
     plate.rotation.x = Math.PI / 2;
     plate.material.side = T.DoubleSide;
+    const before = scene.children.length;
     const crown = new T.Shape();
     crown.moveTo(-0.05, -1.32);
     crown.bezierCurveTo(-0.56, -1.32, -0.35, -1.52, -1, -1.51);
@@ -334,6 +335,10 @@ class HandRig {
       );
       s.quaternion.setFromUnitVectors(v3(0, 1, 0), d.normalize());
     }
+    // One group, so a capo can push the headstock back.
+    this.headstock = new T.Group();
+    for (const part of scene.children.slice(before)) this.headstock.add(part);
+    scene.add(this.headstock);
   }
   // A sounding string swings between the fret and the bridge, too fast to follow,
   // and a bent string is carried sideways by the finger.
@@ -479,7 +484,9 @@ class HandRig {
         ? " now"
         : neck.cue?.next.includes(s)
           ? " next"
-          : "";
+          : neck.cue?.skip.includes(s)
+            ? " skip"
+            : "";
       if (el.className !== "stringName" + kind)
         el.className = "stringName" + kind;
       if (moved) el.hidden = !shown;
@@ -694,7 +701,7 @@ class LiveNeck {
     nut.lineTo(1.323, 0.128);
     nut.lineTo(1.323, -0.172);
     nut.closePath();
-    mesh(extrudeAcrossNeck(nut, 0.162, 0.011), ivory, -0.162, 0, 0);
+    this.nut = mesh(extrudeAcrossNeck(nut, 0.162, 0.011), ivory, -0.162, 0, 0);
 
     const fretProfile = [
       [0, -1.335],
@@ -735,16 +742,108 @@ class LiveNeck {
       let x = this.x(f),
         mid = (x + this.x(f - 1)) / 2;
       crownFret(f);
-      if ([3, 5, 7, 9, 12, 15, 17, 19].includes(f)) {
-        for (const z of f === 12 ? [-0.79, 0.79] : [0])
-          mesh(faceDot, pearl, mid, 0.005 - 0.011 * z * z, z);
-        for (const side of [-1, 1])
-          for (const x of f === 12 ? [mid - 0.11, mid + 0.11] : [mid])
-            mesh(sideDot, pearl, x, -0.135, side * 1.326);
-      }
       let number = tag(f, mid, 0, 1.62);
       number.fret = f;
     }
+
+    this.capoTag = tag("", -0.27, 0, 1.62, "capoTag");
+    // A capo is the new end of the strings: frets count from it, as tab does. The
+    // guitar keeps its proportions, so the nut and headstock sit further back.
+    this.setCapo = (capo = 0) => {
+      if (capo === this.capo) return;
+      this.capo = capo;
+      this.capoTag.el.hidden = !capo;
+      this.capoTag.el.textContent = "Capo " + capo;
+      const back = 30 * (2 ** (capo / 12) - 1);
+      this.back = back;
+      this.rig.headstock.position.x = -back;
+      this.nut.position.x = -0.162 - back;
+      if (this.capoParts) {
+        scene.remove(this.capoParts);
+        this.capoParts.traverse((part) => {
+          if (part.userData.own) part.geometry.dispose();
+        });
+      }
+      const parts = (this.capoParts = new T.Group());
+      scene.add(parts);
+      const place = (geometry, material, x, y, z, own = false) => {
+        const part = new T.Mesh(geometry, material);
+        part.position.set(x, y, z);
+        part.userData.own = own;
+        part.castShadow = part.receiveShadow = true;
+        parts.add(part);
+        return part;
+      };
+      for (const f of [3, 5, 7, 9, 12, 15, 17, 19]) {
+        const mid = (this.x(f - capo) + this.x(f - capo - 1)) / 2;
+        for (const z of f === 12 ? [-0.79, 0.79] : [0])
+          place(faceDot, pearl, mid, 0.005 - 0.011 * z * z, z);
+        for (const side of [-1, 1])
+          for (const x of f === 12 ? [mid - 0.11, mid + 0.11] : [mid])
+            place(sideDot, pearl, x, -0.135, side * 1.326);
+      }
+      if (!capo) return;
+      place(extrudeAcrossNeck(profile, back + 0.03), walnut, -back, 0, 0, true);
+      const strip = extrudeAcrossNeck(board, back + 0.06, 0.015);
+      const { position: at, uv } = strip.attributes;
+      for (let i = 0; i < uv.count; i++)
+        uv.setXY(i, at.getX(i) / this.x(24), 0.5 + at.getZ(i) / 2.69);
+      place(strip, wood, -back - 0.02, -0.0149, 0, true);
+      for (const side of [-1, 1])
+        place(
+          new T.BoxGeometry(back, 0.047, 0.02),
+          ivory,
+          -back / 2,
+          -0.139,
+          side * 1.331,
+          true,
+        );
+      for (let f = 0; f < capo; f++)
+        place(fretGeometry, metal, this.x(-f), 0.015, 0);
+      for (let s = 0; s < 6; s++) {
+        const wire = place(
+          new T.CylinderGeometry(0.026 - s * 0.003, 0.026 - s * 0.003, back, 8),
+          s < 3 ? bronze : steel,
+          -back / 2,
+          0.13,
+          this.z(s),
+          true,
+        );
+        wire.rotation.z = Math.PI / 2;
+      }
+      // The capo: a padded bar right behind its fret, with the clamp arm at the side.
+      const bar = place(
+        new T.CapsuleGeometry(0.17, 2.75, 8, 20),
+        grip,
+        -0.27,
+        0.3,
+        0,
+        true,
+      );
+      bar.rotation.x = Math.PI / 2;
+      const rail = place(
+        new T.CapsuleGeometry(0.085, 2.7, 6, 14),
+        chrome,
+        -0.27,
+        0.45,
+        0,
+        true,
+      );
+      rail.rotation.x = Math.PI / 2;
+      const arm = place(
+        new T.CapsuleGeometry(0.12, 0.85, 6, 14),
+        grip,
+        -0.27,
+        -0.12,
+        -1.56,
+        true,
+      );
+      arm.rotation.x = 0.12;
+    };
+    const bronze = mat(0xdba558, 0.39),
+      steel = mat(0xeee9dc, 0.39),
+      grip = mat(0x1d2326, 0.25, 0.42),
+      chrome = mat(0xc9d2d6, 0.75, 0.24);
 
     this.orbs = [];
 
@@ -799,6 +898,7 @@ class LiveNeck {
       this.dirty = true;
       this.render();
     };
+    this.setCapo(0);
     // Everything a hand comes close to is darkened by it.
     {
       const seen = new Set();
@@ -1161,14 +1261,14 @@ class LiveNeck {
     cam.lookAt(mid, 0, -0.45);
     if (this.full) {
       const d =
-        Math.max(16.5, 44 / ratio) *
+        Math.max(16.5, (44 + this.back) / ratio) *
         (1.88 + 0.45 * Math.abs(this.yaw) + 0.16 * this.tilt);
       cam.position.set(
-        16 + d * Math.sin(this.yaw),
+        16 - this.back / 2 + d * Math.sin(this.yaw),
         d * Math.cos(this.tilt),
         d * Math.sin(this.tilt),
       );
-      cam.lookAt(16, 0, 0);
+      cam.lookAt(16 - this.back / 2, 0, 0);
     }
     cam.updateMatrixWorld();
     this.drawCues(w, h, cam);

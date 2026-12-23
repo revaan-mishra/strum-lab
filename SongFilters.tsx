@@ -1,7 +1,7 @@
 import { Pick } from "./Controls";
 import React from "react";
 import { X } from "lucide-react";
-import { choices, noFilters, type Filters } from "./collection";
+import { choices, noFilters, placeName, type Filters } from "./collection";
 
 const titles = { level: "Level", tuning: "Tuning", source: "Where" };
 
@@ -51,7 +51,8 @@ export function SongFilters({
                 value={value}
                 disabled={!counts[key + "/" + value] && filters[key] !== value}
               >
-                {value} · {counts[key + "/" + value]}
+                {key === "source" ? placeName(value) : value} ·{" "}
+                {counts[key + "/" + value]}
               </option>
             ))}
           </Pick>
@@ -61,7 +62,7 @@ export function SongFilters({
           value={filters.sort}
           onChange={(e) => change("sort", e.target.value)}
         >
-          <option value="">Sort: best match</option>
+          <option value="">Sort: suggested</option>
           {["Title", "Artist", "Easiest first"].map((v) => (
             <option key={v}>{v}</option>
           ))}

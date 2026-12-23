@@ -195,6 +195,9 @@ export function identity(s: Song) {
 export function quality(s: Song) {
   return s.quality || (s.patterns ? "Rhythm study" : "Chord sketch");
 }
+// What a player needs to know about a chart before trusting its rhythm.
+export const caution = (s: Song) =>
+  quality(s) === "Chord sketch" ? "Rhythm is approximate" : "";
 export const ticks = 960;
 // Semitone offsets are ordered thickest to thinnest, matching note.s.
 const tuningDeltas: Record<string, number[]> = {
@@ -297,7 +300,8 @@ export function timeline(song: Song) {
       !Object.hasOwn(Songs.shapes, chunk.slice(1, -1)) &&
       !/\/\d/.test(chunk)
     ) {
-      section = chunk.slice(1, -1);
+      // Some tabs carry the time of the recording in the name of a section.
+      section = chunk.slice(1, -1).replace(/ \(\d+:\d\d\)$/, "") || section;
       continue;
     }
     if (!chunk.trim()) continue;
@@ -767,4 +771,42 @@ export function getLegacy(d: any) {
     ...(d["strum.playalong.1"]?.songs || []),
     ...list.filter((x: any) => Music.validChart(x.chart)).map(fromLesson),
   ];
+}
+
+// Tab with a capo often prints the chord you hear, not the shape you hold. Returns
+// a function that turns such names into the shape, or leaves names alone.
+const roots = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+const pitchOf = (name: string) => {
+  const m = /^([A-G])([#♯b♭]?)/.exec(name);
+  if (!m) return null;
+  const step = /[#♯]/.test(m[2]) ? 1 : m[2] ? -1 : 0;
+  return (
+    ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]]! + step + 12) % 12
+  );
+};
+export function shapeNames(song: Song, events: Event[]) {
+  const capo = song.capo || 0,
+    same = (name: string) => name;
+  if (!capo) return same;
+  let heard = 0,
+    held = 0;
+  for (const e of events) {
+    const root = e.chord && e.notes.length > 2 ? pitchOf(e.chord) : null;
+    if (root === null) continue;
+    const has = (shift: number) => {
+      const tones = new Set(
+        e.notes.map((n) => (((n.m - shift) % 12) + 12) % 12),
+      );
+      return (tones.has(root) ? 2 : 0) + (tones.has((root + 7) % 12) ? 1 : 0);
+    };
+    heard += has(0);
+    held += has(capo);
+  }
+  if (heard <= held) return same;
+  const lower = (part: string) =>
+    part.replace(
+      /^[A-G][#♯b♭]?/,
+      (root) => roots[(pitchOf(root)! - capo + 12) % 12],
+    );
+  return (name: string) => name.split("/").map(lower).join("/");
 }

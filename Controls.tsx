@@ -18,6 +18,7 @@ function usePanel() {
     const box = panel.current!;
     box.setAttribute("popover", "auto");
     const sync = (e: any) => set(e.newState === "open");
+    const most = box.classList.contains("flyout") ? 640 : 380;
     const place = () => {
       if (!box.matches(":popover-open")) return;
       const at = button.current!.getBoundingClientRect(),
@@ -25,9 +26,9 @@ function usePanel() {
         above = at.top - 16;
       box.style.minWidth = at.width + "px";
       box.style.maxHeight = "";
-      const want = Math.min(box.scrollHeight + 2, 380),
+      const want = Math.min(box.scrollHeight + 2, most),
         up = below < want && above > below;
-      box.style.maxHeight = Math.min(380, up ? above : below) + "px";
+      box.style.maxHeight = Math.min(most, up ? above : below) + "px";
       box.style.left =
         Math.max(8, Math.min(at.left, innerWidth - box.offsetWidth - 8)) + "px";
       box.style.top =
@@ -71,6 +72,69 @@ function usePanel() {
       },
     },
   };
+}
+
+// A button that opens a panel of related controls.
+export function Flyout({
+  label,
+  icon,
+  children,
+}: {
+  label: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const { button, panel, open, show, press } = usePanel();
+  return (
+    <>
+      <button
+        ref={button}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        {...press}
+      >
+        {icon} {label}
+      </button>
+      <div
+        ref={panel}
+        className="panelBox flyout"
+        role="dialog"
+        aria-label={label}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest("[data-close]")) show(false);
+        }}
+      >
+        {children}
+      </div>
+    </>
+  );
+}
+
+export function Switch({
+  label,
+  help,
+  on,
+  set,
+}: {
+  label: string;
+  help: string;
+  on: boolean;
+  set: (on: boolean) => void;
+}) {
+  return (
+    <label className="switch">
+      <input
+        type="checkbox"
+        role="switch"
+        checked={on}
+        onChange={() => set(!on)}
+      />
+      <span>
+        {label}
+        <small>{help}</small>
+      </span>
+    </label>
+  );
 }
 
 const textOf = (node: React.ReactNode): string =>
@@ -288,18 +352,12 @@ export function Speed({
             </button>
           ))}
         </div>
-        <label className="switch">
-          <input
-            type="checkbox"
-            role="switch"
-            checked={climb}
-            onChange={() => setClimb(!climb)}
-          />
-          <span>
-            Speed up as I loop
-            <small>Adds 5% each time round, up to full speed</small>
-          </span>
-        </label>
+        <Switch
+          label="Speed up as I loop"
+          help="Adds 5% each time round, up to full speed"
+          on={climb}
+          set={setClimb}
+        />
       </div>
     </div>
   );

@@ -19,7 +19,7 @@ const {
   timeline,
   ticks,
 } = require("../engine.ts");
-const { compile, cueAt, scheduler } = require("../performance.ts");
+const { compile, countIn, cueAt, scheduler } = require("../performance.ts");
 
 const beat = ticks;
 const arrangement = (text, fields = {}) => ({
@@ -662,10 +662,38 @@ test("string cues name the plucked string and the next one", () => {
   // A repeated string is shown as playing first, then as the next one.
   assert.deepEqual(at(500), [[3], []]);
   assert.deepEqual(at(900), [[], [3]]);
-  // Nothing rings during a rest, and a full strum is not announced.
+  // Nothing rings during a rest. Lighting every string of a strum says nothing.
   assert.deepEqual(at(2000), [[], []]);
-  assert.deepEqual(at(2400), [[0, 1, 2, 3, 4, 5], []]);
+  assert.deepEqual(at(2400), [[], []]);
+  assert.deepEqual(cueAt(score, 2400).skip, []);
+  // A strum that leaves strings out marks those instead.
+  const partial = { strokes: [{ ...stroke(0, 960, 2, 3, 4, 5), dir: "d" }] };
+  assert.deepEqual(cueAt(partial, 0).skip, [0, 1]);
+  assert.deepEqual(cueAt(partial, 0).now, []);
   // At the end of a loop, the first string of the loop comes next.
   assert.deepEqual(at(1000, 1920, 0), [[3], [1, 4]]);
   assert.deepEqual(at(1000, 1920), [[3], []]);
+});
+
+test("the count-in leads up to the beat where the music starts", () => {
+  const song = { speed: 60, meter: 4, denominator: 4 };
+  const says = (tick, gap = 1) => countIn(song, tick, gap).map((c) => c.say);
+  assert.deepEqual(says(0), [1, 2, 3, 4]);
+  // Starting on beat 3, the last number is 2.
+  assert.deepEqual(says(1920), [3, 4, 1, 2]);
+  // Halfway through beat 3, that beat is counted too.
+  const inside = countIn(song, 2400, 1);
+  assert.deepEqual(
+    inside.map((c) => c.say),
+    [4, 1, 2, 3],
+  );
+  assert.equal(inside.at(-1).before, 0.5);
+  assert.equal(countIn(song, 0, 1).at(-1).before, 1);
+  // A quick bar is counted twice, so there is time to get ready.
+  assert.equal(says(0, 0.3).length, 8);
+  // An upbeat before bar one is counted into, not from.
+  assert.deepEqual(
+    countIn({ ...song, pickup: 960 }, 0, 1).map((c) => c.say),
+    [4, 1, 2, 3],
+  );
 });
