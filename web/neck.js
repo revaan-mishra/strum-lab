@@ -18,6 +18,12 @@ class HandRig {
     this.fingerCam.position.set(15, 12, -6);
     this.fingerCam.up.set(0, 0, -1);
     this.fingerCam.lookAt(25, 0.7, 0.7);
+    // A soft light beside that camera reaches the fingertips under the hand. It
+    // is dark for every other view.
+    this.fill = new T.DirectionalLight(0xffe9d6, 0);
+    this.fill.position.set(12, 5, -9);
+    this.fill.target.position.set(25, 0.7, 0.7);
+    scene.add(this.fill, this.fill.target);
     this.right = new T.Group();
     scene.add(this.right);
     this.player = new GuitarMotion.Player(this.root, this.right);
@@ -404,9 +410,25 @@ class HandRig {
     this.ring(neck);
     const life = this.player.live(neck, performance.now());
     this.player.move(neck.still ? 1 : (this.phase ?? time), life);
+    this.player.neck = neck;
     if (neck.fingers) this.player.pluck(neck, performance.now());
     else if (neck.strokeTime && !neck.still) this.player.strike(neck, age);
     else this.player.ready(neck, neck.still ? undefined : neck.countIn);
+  }
+  // The inset camera travels with the hand when it swaps the pick for fingers.
+  insetView(mix) {
+    if (!mix || mix === 1) return mix ? this.fingerCam : this.cam;
+    const c = (this.between ||= this.cam.clone());
+    c.position.lerpVectors(this.cam.position, this.fingerCam.position, mix);
+    c.quaternion.slerpQuaternions(
+      this.cam.quaternion,
+      this.fingerCam.quaternion,
+      mix,
+    );
+    c.top = c.right = this.cam.top + (this.fingerCam.top - this.cam.top) * mix;
+    c.bottom = c.left = -c.top;
+    c.updateProjectionMatrix();
+    return c;
   }
   draw(neck, w, h) {
     if (!neck.hands || neck.full) return;
@@ -417,7 +439,10 @@ class HandRig {
     r.setScissorTest(true);
     r.setScissor(x, y, size, size);
     r.setViewport(x, y, size, size);
-    r.render(neck.scene, neck.fingers ? this.fingerCam : this.cam);
+    const mix = this.player.mix ?? 0;
+    this.fill.intensity = 0.95 * mix;
+    r.render(neck.scene, this.insetView(mix));
+    this.fill.intensity = 0;
     r.setScissorTest(false);
     r.setViewport(0, 0, w, h);
   }

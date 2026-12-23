@@ -13,6 +13,8 @@ export type Stroke = {
   up?: boolean;
   /** Played with the thumb and fingers instead of a pick. */
   fingers?: boolean;
+  /** The hand holds no pick here, even when it brushes a chord. */
+  bare?: boolean;
   /** When each hit stops sounding, if that differs from the written length. */
   ends?: number[];
   /** Strings sounded by a hammer-on, pull-off or slide. */
@@ -147,6 +149,7 @@ export function compile(
             Math.max(1, span),
         ),
       };
+      if (fingers[index]) a.bare = true;
       if (bare) {
         a.fingers = true;
         const last = events[index - 1];

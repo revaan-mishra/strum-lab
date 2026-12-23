@@ -1264,31 +1264,59 @@ const GuitarMotion = (() => {
   const clear = (distance) => 0.17 * smooth(distance / 0.25);
 
   // The plucking hand, seen from the player: the forearm comes in at an angle,
-  // the knuckles sit above the bass strings and the fingers curl down over them.
+  // the wrist is relaxed below high knuckles, and each finger reaches down in its
+  // own plane of flexion. These values keep the joints near a real hand's rest.
   const PLUCK = (() => {
-    const yaw = 0.35,
-      dip = 0.12;
-    const forward = V(Math.sin(yaw), -dip, -Math.cos(yaw)).normalize();
+    const yaw = 0.3,
+      dip = -0.27;
+    const forward = V(
+      Math.sin(yaw) * Math.cos(dip),
+      -Math.sin(dip),
+      -Math.cos(yaw) * Math.cos(dip),
+    );
     const across = V(-Math.cos(yaw), 0, -Math.sin(yaw));
     const up = forward.clone().cross(across).normalize();
-    const knuckle = V(0, 2.3, -0.3);
+    const knuckle = V(0, 3, 0.25);
     const palm = M()
       .makeBasis(up.clone().cross(forward), up, forward)
       .setPosition(knuckle)
       .multiply(M().makeTranslation(0, 0, -4.15));
     const root = (i) => rest[i][0].clone().applyMatrix4(palm);
-    const height = [0.24, 0.3, 0.3, 0.3, 0.75];
-    const tips = rest.map((_, i) =>
-      V(root(i).x + [1.6, 0.25, 0.5, 0.55, 0.55][i], height[i], 0),
-    );
     return {
       x: 24.2,
       palm,
-      tips,
-      pole: V(0.25, 1, -0.35),
+      knuckle,
+      // Where a digit meets a string. Fingers never bend sideways to get there.
+      touch(i, z) {
+        if (!i) return V(3.1 - 0.85 * (1.025 - z), 0.24, z);
+        const r = root(i);
+        return V(r.x - (across.z * (z - r.z)) / across.x, 0.3, z);
+      },
+      // The stroke comes from the big knuckle, in toward the palm. The thumb
+      // moves the other way, past the string and off it.
+      stroke: [
+        V(0.05, 0.2, -0.36),
+        ...Array(3).fill(V(-0.4 * Math.sin(yaw), 0.27, 0.4 * Math.cos(yaw))),
+      ],
+      little: V(root(4).x + 0.42, 1.3, -0.95),
+      pole: V(Math.sin(yaw), 0.6, -Math.cos(yaw)),
       thumbPole: V(0.3, 1, 0.3),
+      // Tendons are shared: a finger draws its neighbours along with it.
+      pull: [
+        [0, 0, 0, 0],
+        [0, 0, 0.16, 0.04],
+        [0, 0.14, 0, 0.26],
+        [0, 0.04, 0.32, 0],
+        [0, 0, 0.24, 0.6],
+      ],
     };
   })();
+  // Starts and ends at rest with no jolt.
+  const ease = (x) => {
+    x = clamp(x);
+    return x * x * x * (x * (6 * x - 15) + 10);
+  };
+  const MIRROR = M().makeScale(-1, 1, 1);
 
   class Player {
     constructor(parent, right) {
@@ -1331,18 +1359,13 @@ const GuitarMotion = (() => {
           );
         });
         // The right elbow stays on the lower bout while the forearm swings.
-        this.right.updateMatrix();
-        const inside = this.right.matrix.clone().invert();
-        const local = (p) => {
-          p.applyMatrix4(inside);
-          p.x = -p.x;
-          return p;
-        };
-        this.pick.apply(
+        this.place(
+          this.neck,
+          false,
           palm,
           chains,
-          local(V(34.2, 1.7, 9.6 + 0.22 * this.reach)),
-          local(V(31, -7, 22)),
+          V(34.2, 1.7, 9.6 + 0.22 * this.reach),
+          V(31, -7, 22),
         );
       };
       this.squeeze(0);
@@ -1746,10 +1769,9 @@ const GuitarMotion = (() => {
       this.hold(from + (to - from) * travel, height, speed);
     }
     // Bare fingers: the thumb plucks the bass strings toward the treble side and
-    // three fingers pluck the treble strings back toward the palm. The hand stays
-    // over the strings; each digit prepares, plucks, follows through and returns.
+    // three fingers pluck the treble strings back toward the palm. Each digit
+    // settles on its string, plays, follows through and falls back over the next.
     pluck(neck, clock) {
-      this.holdPick(false);
       const s = neck.still ? 0 : clock / 1000;
       const states =
         neck.digits ||
@@ -1759,51 +1781,81 @@ const GuitarMotion = (() => {
           next: string,
           until: Infinity,
         }));
-      const busy = states.reduce(
-        (sum, d) => sum + (d.since < 0.4 ? Math.exp(-d.since / 0.09) : 0),
-        0,
-      );
-      const lift = neck.still
-        ? 0
-        : 0.012 * Math.sin(s * 1.4) + 0.018 * Math.min(2, busy);
       this.right.rotation.set(0, 0, 0);
-      this.right.position.set(PLUCK.x, lift, 0.01 * Math.sin(s * 0.9));
+      this.right.position.set(PLUCK.x, 0, 0);
       // The mesh is mirrored, so points are laid out with X reversed.
-      const palm = PLUCK.palm;
-      const tips = states.map((d, i) => {
-        const thumb = i === 0,
-          way = thumb ? -1 : 1;
-        // The thumb moves toward the neck as it nears the index finger.
-        const along = (string) => PLUCK.tips[i].x + (thumb ? 0.2 * string : 0);
-        const rest = (string) =>
-          V(
-            along(string),
-            0.15 + 0.02 * Math.sin(s * 1.2 + i),
-            neck.z(string) - 0.13 * way,
+      const parts = states.map((d, i) => {
+        const way = i ? 1 : -1;
+        const hover = (string) =>
+          PLUCK.touch(i, neck.z(string)).add(
+            V(0, 0.13 + 0.018 * Math.sin(s * 1.3 + 1.7 * i), -0.09 * way),
           );
-        const gap = d.since + d.until;
-        const back = clamp(gap * 0.45, 0.05, 0.26);
-        const out = neck.still ? 0 : 1 - Math.exp(-d.since / 0.03);
-        // Follow-through past the string, up and away from its neighbour.
-        const p = V(along(d.s), 0.36 * out, neck.z(d.s) + 0.4 * way * out);
-        p.lerp(rest(d.next), neck.still ? 1 : smooth((d.since - 0.05) / back));
-        const press = Math.min(0.13, gap * 0.4);
-        p.lerp(
-          V(along(d.next), 0, neck.z(d.next)),
-          neck.still ? 0 : smooth(1 - d.until / Math.max(0.02, press)),
-        );
-        p.y += PLUCK.tips[i].y;
-        return p;
+        if (neck.still)
+          return { p: hover(d.next), push: V(0, 0, 0), free: 0, beat: 0 };
+        const gap = d.since + d.until,
+          leave = Math.min(0.085, gap * 0.4),
+          back = clamp(gap * 0.55, 0.05, 0.42),
+          press = clamp(gap * 0.4, 0.04, 0.2);
+        const home = ease((d.since - leave * 0.7) / back),
+          down = ease(1 - d.until / press);
+        // A quick repeat is a small movement; a held note gets the full one.
+        const push = PLUCK.stroke[i]
+          .clone()
+          .multiplyScalar(clamp(gap / 0.3, 0.35, 1) * ease(d.since / leave));
+        const p = PLUCK.touch(i, neck.z(d.s))
+          .add(push)
+          .lerp(hover(d.next), home)
+          .lerp(PLUCK.touch(i, neck.z(d.next)), down);
+        const beat = d.since / 0.08;
+        return {
+          p,
+          push: push.multiplyScalar((1 - home) * (1 - down)),
+          free: ease(d.since / 0.14) * (1 - down),
+          beat: beat < 12 ? beat * Math.exp(1 - beat) : 0,
+        };
       });
-      // The little finger moves with the ring finger.
-      const ring = tips[3];
-      tips.push(
-        V(
-          PLUCK.tips[4].x,
-          ring.y * 0.6 + PLUCK.tips[4].y,
-          -1.2 + 0.4 * (ring.z + 1.02),
-        ),
+      const tips = parts.map(({ p, free }, i) => {
+        const t = p.clone();
+        PLUCK.pull[i].forEach((k, j) =>
+          t.addScaledVector(parts[j].push, k * free),
+        );
+        return t;
+      });
+      const little = PLUCK.little.clone();
+      PLUCK.pull[4].forEach((k, j) => little.addScaledVector(parts[j].push, k));
+      little.y += 0.03 * Math.sin(s * 1.1 + 5);
+      tips.push(little);
+      // The palm floats: it gives a little with every pluck, leans with the thumb
+      // and never freezes, while the fingertips stay on their strings.
+      const give = Math.min(
+        1.6,
+        parts.reduce((sum, a) => sum + a.beat, 0),
       );
+      const lean = neck.still ? 0 : tips[0].z - neck.z(1),
+        idle = neck.still ? 0 : 1;
+      const palm = M()
+        .makeTranslation(
+          PLUCK.knuckle.x + idle * 0.02 * Math.sin(s * 0.7),
+          PLUCK.knuckle.y + 0.03 * give + idle * 0.022 * Math.sin(s * 1.4),
+          PLUCK.knuckle.z + 0.09 * lean + idle * 0.02 * Math.sin(s * 0.9 + 1),
+        )
+        .multiply(
+          M().makeRotationFromEuler(
+            new T.Euler(
+              0.014 * give + idle * 0.008 * Math.sin(s * 1.1),
+              idle * 0.008 * Math.sin(s * 0.6 + 2),
+              0.03 * lean,
+            ),
+          ),
+        )
+        .multiply(
+          M().makeTranslation(
+            -PLUCK.knuckle.x,
+            -PLUCK.knuckle.y,
+            -PLUCK.knuckle.z,
+          ),
+        )
+        .multiply(PLUCK.palm);
       const chains = rest.map((c, i) =>
         solve(
           c[0].clone().applyMatrix4(palm),
@@ -1811,21 +1863,59 @@ const GuitarMotion = (() => {
           i,
           0,
           i === 0 ? PLUCK.thumbPole : PLUCK.pole,
-          i === 0 ? 0.7 : 1.05,
+          0.7,
         ),
       );
+      this.place(neck, true, palm, chains, V(31, 1.5, 13.5), V(30, -7, 25));
+    }
+    // Pose the right hand. Changing between pick and bare fingers is a movement
+    // of the same hand, never a cut.
+    place(neck, bare, palm, chains, elbow, shoulder) {
       this.right.updateMatrix();
-      const inside = this.right.matrix.clone().invert();
-      const local = (p) => {
-        p.applyMatrix4(inside);
-        p.x = -p.x;
-        return p;
+      const frame = MIRROR.clone().multiply(this.right.matrix).multiply(MIRROR),
+        inside = frame.clone().invert(),
+        toPalm = palm.clone().invert();
+      const pose = {
+        palm: frame.clone().multiply(palm),
+        chains: chains.map((c) => c.map((p) => p.clone().applyMatrix4(toPalm))),
+        elbow: elbow.clone().setX(-elbow.x),
+        shoulder: shoulder.clone().setX(-shoulder.x),
       };
+      const clock = performance.now();
+      if (this.bare !== undefined && this.bare !== bare)
+        this.change =
+          neck?.transport && !neck.still
+            ? { from: this.posed, start: clock }
+            : null;
+      this.bare = bare;
+      // Pausing halfway settles the hand rather than freezing it mid-change.
+      if (!neck?.transport) this.change = null;
+      const u = this.change ? ease((clock - this.change.start) / 420) : 1;
+      if (u >= 1) this.change = null;
+      else {
+        const from = this.change.from,
+          a = [V(), new T.Quaternion(), V()],
+          b = [V(), new T.Quaternion(), V()];
+        from.palm.decompose(...a);
+        pose.palm.decompose(...b);
+        a[0].lerp(b[0], u).y += 0.5 * Math.sin(Math.PI * u);
+        pose.palm.compose(a[0], a[1].slerp(b[1], u), b[2]);
+        pose.chains.forEach((c, i) =>
+          c.forEach((p, k) => p.lerp(from.chains[i][k], 1 - u)),
+        );
+        pose.elbow.lerp(from.elbow, 1 - u);
+        pose.shoulder.lerp(from.shoulder, 1 - u);
+      }
+      // How far the view has moved from the pick to the bare fingers.
+      this.mix = bare ? u : 1 - u;
+      this.holdPick(!bare && u > 0.8);
+      if (u >= 1) this.posed = pose;
+      const local = inside.clone().multiply(pose.palm);
       this.pick.apply(
-        palm,
-        chains,
-        local(V(31, 1.5, 13.5)),
-        local(V(30, -7, 25)),
+        local,
+        pose.chains.map((c) => c.map((p) => p.clone().applyMatrix4(local))),
+        pose.elbow.clone().applyMatrix4(inside),
+        pose.shoulder.clone().applyMatrix4(inside),
       );
     }
     holdPick(on) {
@@ -1850,7 +1940,6 @@ const GuitarMotion = (() => {
     // The forearm turns about its own axis, so the pick swings further than the
     // palm, and the loose wrist lets the pick trail slightly behind the arm.
     hold(z, height, speed) {
-      this.holdPick(true);
       const pull = Math.tanh(speed / 20);
       this.reach = z;
       this.right.rotation.set(

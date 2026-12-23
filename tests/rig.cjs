@@ -727,3 +727,90 @@ test("bare fingers reach every string without a pick, and move without jumps", (
     right.remove(plectrum);
   }
 });
+
+test("swapping the pick for bare fingers is one continuous movement", () => {
+  const apply = player.pick.apply,
+    context = vm.runInContext("globalThis", runtime);
+  let clock = 1000,
+    tips;
+  context.performance = { now: () => clock };
+  player.pick.apply = function (palm, joints, ...rest) {
+    right.updateMatrixWorld(true);
+    tips = joints.map((c) =>
+      c.map((p) => p.clone().setX(-p.x).applyMatrix4(right.matrixWorld)),
+    );
+    return apply.call(this, palm, joints, ...rest);
+  };
+  const playing = { ...neck, transport: true, still: false, digits: null };
+  player.neck = playing;
+  const lengths = (c) => [0, 1, 2].map((k) => c[k].distanceTo(c[k + 1]));
+  try {
+    player.hold(0, 0.1, 0);
+    clock += 1000;
+    player.hold(0, 0.1, 0);
+    const bones = tips.map(lengths);
+    for (const bare of [true, false]) {
+      let last = null;
+      for (let t = 0; t <= 0.6; t += 1 / 120) {
+        clock += 1000 / 120;
+        if (bare) player.pluck(playing, clock);
+        else player.hold(0, 0.1, 0);
+        tips.forEach((c, i) => {
+          lengths(c).forEach((size, k) =>
+            assert.ok(
+              size > bones[i][k] * 0.6 && size < bones[i][k] * 1.05,
+              `digit ${i} bone ${k} is ${size} of ${bones[i][k]} at ${t}`,
+            ),
+          );
+          if (last)
+            assert.ok(
+              c[3].distanceTo(last[i][3]) < 0.35,
+              `digit ${i} jumps ${c[3].distanceTo(last[i][3])} at ${t}`,
+            );
+        });
+        last = tips;
+      }
+      assert.equal(player.mix, bare ? 1 : 0);
+    }
+  } finally {
+    player.pick.apply = apply;
+    player.neck = undefined;
+    context.performance = performance;
+  }
+});
+
+test("plucking fingers stay apart and bend like fingers", () => {
+  const apply = player.pick.apply;
+  let posed;
+  player.pick.apply = function (palm, joints, ...rest) {
+    posed = joints.map((c) => c.map((p) => p.clone()));
+    return apply.call(this, palm, joints, ...rest);
+  };
+  const bend = ([a, b, c]) =>
+    (b.clone().sub(a).angleTo(c.clone().sub(b)) * 180) / Math.PI;
+  try {
+    // Each finger in turn, then neighbours together, through a whole stroke.
+    for (const moving of [[1], [2], [3], [1, 2], [2, 3], [0, 1, 2, 3]])
+      for (let t = 0; t < 0.6; t += 0.01) {
+        const digits = [1, 3, 4, 5].map((s, i) => ({
+          s,
+          next: s,
+          since: moving.includes(i) ? t : Infinity,
+          until: moving.includes(i) ? 0.6 - t : Infinity,
+        }));
+        player.pluck({ ...neck, digits }, t * 1000);
+        for (let i = 0; i < 4; i++)
+          assert.ok(
+            posed[i][3].distanceTo(posed[i + 1][3]) > 0.6,
+            `digits ${i} and ${i + 1} touch while ${moving} play`,
+          );
+        for (const i of [1, 2, 3])
+          assert.ok(
+            bend(posed[i]) > 25 && bend(posed[i]) < 115,
+            `finger ${i} bends ${bend(posed[i])}`,
+          );
+      }
+  } finally {
+    player.pick.apply = apply;
+  }
+});

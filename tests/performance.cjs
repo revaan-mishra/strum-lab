@@ -624,3 +624,18 @@ test("the thumb takes the bass strings and each finger one treble string", () =>
   closeTo(later[0].since, 0.05);
   closeTo(later[1].until, 0.2);
 });
+
+test("a chord brushed inside a fingerstyle passage keeps the bare hand", () => {
+  const song = arrangement(`${travis} G/2~d ${travis}`),
+    { events } = timeline(song),
+    { strokes, secondsAt, span } = compile(song, events);
+  const brushed = strokes.find((a) => a.dir === "d");
+  assert.ok(brushed && !brushed.fingers);
+  assert.ok(strokes.every((a) => a.bare));
+  const at = secondsAt(brushed.tick);
+  assert.ok(digits(strokes, secondsAt)(at + 0.1).every((d) => d.since < 0.11));
+  // A loop carries the last pluck of one lap into the first of the next.
+  const looped = digits(strokes, secondsAt, span);
+  assert.ok(looped(span - 0.01)[0].until < 0.02);
+  assert.ok(Number.isFinite(looped(0.01, true)[1].since));
+});

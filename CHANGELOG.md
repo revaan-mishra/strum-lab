@@ -2,6 +2,13 @@
 
 # What’s new
 
+## 23 December 2026 · A calmer fingerstyle hand
+
+- **A relaxed hand.** High knuckles, a loose wrist and the thumb out ahead of the fingers. Fingers bend from the big knuckle in toward the palm and no longer run into each other.
+- **Movement that flows.** Each finger settles on its string, plays, follows through and falls back. Neighbouring fingers are drawn along, and the palm gives a little instead of freezing between notes.
+- **Pick to fingers in one movement.** The hand and camera travel between the two styles instead of cutting, and short passages no longer flip back and forth. Chords brushed inside a fingerstyle passage keep the bare hand.
+- **Clearer fingertips.** A soft light in the close-up shows which finger plays.
+
 ## 23 December 2026 · Fingerstyle that sounds like fingerstyle
 
 - **Notes ring.** In fingerpicked parts each string now sounds until it is played again or the fretting hand has to leave it, so bass and melody overlap as they do on a real guitar.

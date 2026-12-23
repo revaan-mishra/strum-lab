@@ -45,7 +45,7 @@ import { audio, bank, $, useSaved, tempoOf } from "./shared";
 
 // Bare fingers or a pick at this moment: whatever the sounding stroke uses.
 const handFor = (strokes: Stroke[], tick: number) =>
-  !!(strokes.findLast((a) => a.tick <= tick) || strokes[0])?.fingers;
+  !!(strokes.findLast((a) => a.tick <= tick) || strokes[0])?.bare;
 
 // Tell the picking hand what it is swinging toward.
 function aimPick(neck: any, stroke?: Stroke | null) {
@@ -508,7 +508,11 @@ export function Studio({
       round(0);
       if (!listenStep) result(null);
       const score = compile(song, E, pattern, from, to, speed / 100, picking);
-      const plucking = digits(score.strokes, score.secondsAt);
+      const plucking = digits(
+        score.strokes,
+        score.secondsAt,
+        loop && !capture && !listenStep ? score.span : 0,
+      );
       const { secondsAt, tickAt, strokes } = score,
         base = secondsAt(from),
         repeat = loop && !capture && !listenStep;
@@ -571,7 +575,7 @@ export function Studio({
             if (n && !r.flat && !r.hidden && !n.still && strokes[0]) {
               n.strokeTime = 0;
               n.countIn = -time;
-              n.fingers = !!strokes[0].fingers;
+              n.fingers = !!strokes[0].bare;
               n.digits = plucking(base + time);
               aimPick(n, strokes[0]);
               n.dirty = true;
@@ -618,7 +622,7 @@ export function Studio({
               if (n.cues && aim > i)
                 n.approach(1 - (E[aim].tick - t) / beatAt(song, t).unit);
               n.fingers = handFor(strokes, t);
-              n.digits = plucking(secondsAt(t));
+              n.digits = plucking(secondsAt(t), lap > 0);
               if (a) {
                 n.dir = a.dir;
                 n.pickUp = !!a.up;

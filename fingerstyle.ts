@@ -49,16 +49,23 @@ export function fingerSteps(
     );
   };
   const whole = judge(events);
-  const out: boolean[] = [];
+  const blocks: { size: number; bare: boolean }[] = [];
   // Blocks of about eight bars, so a picked solo in a fingerstyle song stays picked.
   for (let i = 0; i < events.length; ) {
     let j = i;
     while (j < events.length && events[j].tick < events[i].tick + 32 * BEAT)
       j++;
     const here = judge(events.slice(i, j)) ?? whole ?? false;
-    for (; i < j; i++) out.push(here);
+    blocks.push({ size: j - i, bare: here });
+    i = j;
   }
   // One short block that disagrees with both neighbours is noise.
+  const out = blocks.flatMap(({ size, bare }, i) => {
+    const before = blocks[i - 1]?.bare,
+      after = blocks[i + 1]?.bare;
+    const value = before !== undefined && before === after ? before : bare;
+    return Array<boolean>(size).fill(value);
+  });
   const share = out.filter(Boolean).length / Math.max(1, out.length);
   return share > 0.6
     ? out.map(() => true)
@@ -127,10 +134,15 @@ const HOME = [1, 3, 4, 5];
  * Share the strings out as a fingerstyle player does: the thumb takes the three
  * bass strings; index, middle and ring take one treble string each.
  */
-export function digits(strokes: Stroke[], secondsAt: (tick: number) => number) {
+export function digits(
+  strokes: Stroke[],
+  secondsAt: (tick: number) => number,
+  /** Length of one lap in seconds when the passage repeats. */
+  lap = 0,
+) {
   const lines: Pluck[][] = [[], [], [], []];
   for (const a of strokes) {
-    if (!a.fingers) continue;
+    if (!a.bare) continue;
     const used = new Set<number>(),
       sorted = [...a.hits].sort((x, y) => x.s - y.s);
     for (const n of sorted) {
@@ -141,7 +153,7 @@ export function digits(strokes: Stroke[], secondsAt: (tick: number) => number) {
           [1, 2, 3].find(
             (d) => !used.has(d) && !sorted.some((m) => m.s === d + 2),
           ) ?? 0;
-      if (used.has(digit) && !a.spread) continue;
+      if (used.has(digit)) continue;
       used.add(digit);
       if (a.slurs?.includes(n.s)) continue;
       lines[digit].push({
@@ -150,7 +162,7 @@ export function digits(strokes: Stroke[], secondsAt: (tick: number) => number) {
       });
     }
   }
-  return (sec: number): Digit[] =>
+  return (sec: number, again = false): Digit[] =>
     lines.map((line, d) => {
       let lo = 0,
         hi = line.length;
@@ -159,8 +171,12 @@ export function digits(strokes: Stroke[], secondsAt: (tick: number) => number) {
         if (line[mid].at <= sec) lo = mid + 1;
         else hi = mid;
       }
-      const last = line[lo - 1],
-        next = line[lo];
+      // Around a loop, the last pluck leads straight into the first.
+      const shift = (p: Pluck | undefined, by: number) =>
+        p && { s: p.s, at: p.at + by };
+      const last =
+          line[lo - 1] || (lap && again ? shift(line.at(-1), -lap) : undefined),
+        next = line[lo] || (lap ? shift(line[0], lap) : undefined);
       return {
         s: last?.s ?? next?.s ?? HOME[d],
         since: last ? sec - last.at : Infinity,
