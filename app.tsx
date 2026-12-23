@@ -111,7 +111,11 @@ const art = (i: number) => (
   </div>
 );
 function App() {
-  const [page, go] = state("Home"),
+  const [page, go] = state(() =>
+      new URLSearchParams(window.location.search).get("view") === "library"
+        ? "Library"
+        : "Home",
+    ),
     [songs, setSongs] = useSaved(
       "sl-songs",
       getLegacy(read("sl-backup", {})).filter(valid),

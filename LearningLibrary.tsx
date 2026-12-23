@@ -4,6 +4,8 @@ import type { Song } from "./engine";
 import { learningPath, rhythmLessons } from "./learn";
 import type { Lesson } from "./learn";
 import { read, write } from "./storage";
+import { PracticeLab } from "./PracticeLab";
+import { drillTopics, studioDrills, type DrillTopic } from "./drills";
 
 export const practiceKey = "sl-learning-practice";
 
@@ -32,6 +34,36 @@ function LessonText({ lesson }: { lesson: Lesson }) {
   );
 }
 
+function ExerciseCard({
+  lesson,
+  label,
+  start,
+}: {
+  lesson: Lesson;
+  label: string;
+  start: (lesson: Lesson) => void;
+}) {
+  return (
+    <li>
+      <article className="learningCard">
+        <div className="learningCardBody">
+          <LessonText lesson={lesson} />
+          <div className="learningCardActions">
+            <button
+              type="button"
+              className="outline"
+              aria-label={`${label}: ${lesson.title}`}
+              onClick={() => start(lesson)}
+            >
+              <Play size={14} aria-hidden="true" /> {label}
+            </button>
+          </div>
+        </div>
+      </article>
+    </li>
+  );
+}
+
 export function LearningLibrary({
   open,
   onSongs,
@@ -44,6 +76,7 @@ export function LearningLibrary({
 }) {
   const [practiced, setPracticed] = useState(readPractice);
   const [storageMessage, setStorageMessage] = useState("");
+  const [topic, setTopic] = useState<DrillTopic | "All">("All");
   const next = learningPath.find(({ id }) => !practiced.includes(id));
 
   useEffect(() => {
@@ -84,8 +117,8 @@ export function LearningLibrary({
         <div>
           <h1>Learning Library</h1>
           <p>
-            Build a steady strum, learn to change chords in time, and put both
-            skills to work in Studio.
+            Train your ear, explore the fretboard, or take a specific skill into
+            Studio with your guitar.
           </p>
         </div>
         <button type="button" className="outline" onClick={onSongs}>
@@ -93,50 +126,110 @@ export function LearningLibrary({
         </button>
       </div>
 
-      <div className="learningOverview" aria-labelledby="learning-next-heading">
-        <div>
-          <h2 id="learning-next-heading">
-            {next ? (
-              <>
-                <span>Next lesson</span>
-                {next.title}
-              </>
-            ) : (
-              "You’ve checked off every lesson"
-            )}
-          </h2>
-          <p>
-            {practiced.length} of {learningPath.length} lessons marked practiced
-          </p>
-          <progress
-            aria-label="Lessons marked practiced"
-            value={practiced.length}
-            max={learningPath.length}
-          />
-        </div>
-        <div className="learningOverviewActions">
-          {next && (
+      <nav className="learningJump" aria-label="Library sections">
+        <a href="#practice-lab">
+          Practice lab <ArrowDown size={14} aria-hidden="true" />
+        </a>
+        <a href="#studio-drills">
+          Studio drills <ArrowDown size={14} aria-hidden="true" />
+        </a>
+        <a href="#learning-path">
+          Learning path <ArrowDown size={14} aria-hidden="true" />
+        </a>
+        <a href="#rhythm-exercises">
+          Rhythm exercises <ArrowDown size={14} aria-hidden="true" />
+        </a>
+      </nav>
+
+      <PracticeLab
+        onStudio={(id) => {
+          const drill = studioDrills.find((entry) => entry.id === id);
+          if (drill) start(drill);
+        }}
+      />
+
+      <section className="learningSection" aria-labelledby="studio-drills">
+        <h2 id="studio-drills" tabIndex={-1}>
+          Studio drills
+        </h2>
+        <p>Open a short score with a loop and metronome ready to play.</p>
+        <div
+          className="labChoices learningFilters"
+          role="group"
+          aria-label="Filter Studio drills"
+        >
+          {(["All", ...drillTopics] as const).map((option) => (
             <button
               type="button"
-              className="primary"
-              aria-label={`Start next lesson: ${next.title}`}
-              onClick={() => start(next)}
+              className="outline"
+              key={option}
+              aria-pressed={topic === option}
+              onClick={() => setTopic(option)}
             >
-              <Play size={16} aria-hidden="true" /> Start next lesson
+              {option}
             </button>
-          )}
-          <a href="#rhythm-exercises">
-            Rhythm exercises <ArrowDown size={16} aria-hidden="true" />
-          </a>
+          ))}
         </div>
-      </div>
+        <ul className="learningExercises" role="list">
+          {studioDrills
+            .filter((drill) => topic === "All" || drill.topic === topic)
+            .map((drill) => (
+              <ExerciseCard
+                key={drill.id}
+                lesson={drill}
+                label="Open in Studio"
+                start={start}
+              />
+            ))}
+        </ul>
+      </section>
 
       <section className="learningSection" aria-labelledby="learning-path">
-        <h2 id="learning-path">Learning path</h2>
+        <h2 id="learning-path" tabIndex={-1}>
+          Learning path
+        </h2>
         <p>
           Start with the first lesson or pick a skill. After practicing, check
           it off to keep your place in this browser.
         </p>
+        <div
+          className="learningOverview"
+          aria-labelledby="learning-next-heading"
+        >
+          <div>
+            <h2 id="learning-next-heading">
+              {next ? (
+                <>
+                  <span>Next lesson</span>
+                  {next.title}
+                </>
+              ) : (
+                "You’ve checked off every lesson"
+              )}
+            </h2>
+            <p>
+              {practiced.length} of {learningPath.length} lessons marked
+              practiced
+            </p>
+            <progress
+              aria-label="Lessons marked practiced"
+              value={practiced.length}
+              max={learningPath.length}
+            />
+          </div>
+          <div className="learningOverviewActions">
+            {next && (
+              <button
+                type="button"
+                className="primary"
+                aria-label={`Start next lesson: ${next.title}`}
+                onClick={() => start(next)}
+              >
+                <Play size={16} aria-hidden="true" /> Start next lesson
+              </button>
+            )}
+          </div>
+        </div>
         <div className="learningStorageMessage" role="status">
           {storageMessage}
         </div>
@@ -187,26 +280,19 @@ export function LearningLibrary({
         </p>
         <ul className="learningExercises" role="list">
           {rhythmLessons.map((lesson) => (
-            <li key={lesson.id}>
-              <article className="learningCard">
-                <div className="learningCardBody">
-                  <LessonText lesson={lesson} />
-                  <div className="learningCardActions">
-                    <button
-                      type="button"
-                      className="outline"
-                      aria-label={`Start exercise: ${lesson.title}`}
-                      onClick={() => start(lesson)}
-                    >
-                      <Play size={14} aria-hidden="true" /> Start exercise
-                    </button>
-                  </div>
-                </div>
-              </article>
-            </li>
+            <ExerciseCard
+              key={lesson.id}
+              lesson={lesson}
+              label="Start exercise"
+              start={start}
+            />
           ))}
         </ul>
       </section>
+      <p className="learningCredit">
+        Practice lab and Studio drills informed by Revaan Mishra’s guitar
+        collection.
+      </p>
     </div>
   );
 }

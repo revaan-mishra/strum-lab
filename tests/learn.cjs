@@ -13,7 +13,79 @@ for (const name of ["music", "coach", "charts"]) {
 
 const { catalog, timeline, ticks } = require("../engine.ts");
 const { learningPath, rhythmLessons } = require("../learn.ts");
-const { compile } = require("../performance.ts");
+const { studioDrills } = require("../drills.ts");
+const {
+  jamChords,
+  jamGrooves,
+  jamKeys,
+  guitarStrings,
+  octaveAbove,
+  octaveChallenges,
+} = require("../labMusic.ts");
+const { barStarts, compile } = require("../performance.ts");
+
+test("every Studio drill compiles into complete bars at its named meter", () => {
+  const previousIds = new Set(
+    [...learningPath, ...rhythmLessons].map(({ song }) => song.id),
+  );
+  const drills = new Map();
+  for (const { id, song, bars } of studioDrills) {
+    assert.ok(!previousIds.has(song.id), id);
+    previousIds.add(song.id);
+    const { events, total } = timeline(song);
+    const score = compile(song, events);
+    assert.equal(
+      total,
+      (3840 / (song.denominator ?? 4)) * song.meter * bars,
+      id,
+    );
+    assert.equal(barStarts(song, total).length, bars, id);
+    assert.ok(score.strokes.length > 0, id);
+    drills.set(id, score);
+  }
+  const subdivisions = drills.get("subdivision-switch").strokes;
+  assert.equal(subdivisions.length, 46);
+  assert.deepEqual(
+    subdivisions.slice(8, 20).map(({ tick }) => tick),
+    Array.from({ length: 12 }, (_, index) => 3840 + index * 320),
+  );
+  const bass = drills.get("bass-brush").strokes;
+  assert.deepEqual(
+    bass.filter(({ dir }) => dir === "p").map(({ hits }) => hits[0].m),
+    [43, 50, 48, 55],
+  );
+  assert.deepEqual(
+    bass[4].hits.map(({ s }) => s),
+    [5, 4, 3],
+  );
+  const answer = drills.get("blues-answer").strokes;
+  assert.ok(answer.every(({ tick }) => tick < 2 * 3840));
+});
+
+test("fretboard targets are playable octaves and every jam transposes its chords", () => {
+  for (const { string, fret } of octaveChallenges) {
+    const target = octaveAbove(string, fret);
+    assert.equal(target.string, string - 2);
+    assert.ok(target.fret >= 0 && target.fret <= 12);
+    assert.equal(
+      guitarStrings[target.string] + target.fret - guitarStrings[string] - fret,
+      12,
+    );
+  }
+  for (const groove of jamGrooves) {
+    for (const key of jamKeys) {
+      const chords = jamChords(groove, key);
+      assert.equal(chords.length, groove.chords.length);
+      assert.equal(chords[0].root, key);
+      assert.ok(chords.every(({ name }) => !name.includes("undefined")));
+    }
+  }
+  const blues = jamGrooves.find(({ id }) => id === "blues");
+  const progression = jamChords(blues, 10);
+  assert.equal(progression.length, 12);
+  assert.equal(progression[4].name, "E♭7");
+  assert.equal(progression[8].name, "F7");
+});
 
 const stages = [
   ["open-strings", 5],

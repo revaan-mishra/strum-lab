@@ -16,6 +16,16 @@ const contentTypes = {
 
 async function openHostedPlayer(browser, options = {}) {
   const context = await browser.newContext(options);
+  await context.addInitScript(() => {
+    const Audio = window.AudioContext;
+    window.reviewAudioContexts = [];
+    window.AudioContext = class extends Audio {
+      constructor(...args) {
+        super(...args);
+        window.reviewAudioContexts.push(this);
+      }
+    };
+  });
   const page = await context.newPage();
   const blocked = [];
   const requests = [];
@@ -103,6 +113,103 @@ async function startActivity(page, action, title) {
   assert.equal(
     await navigation(page, "Studio").getAttribute("aria-current"),
     "page",
+  );
+}
+
+async function checkPracticeLab(page) {
+  const library = page.getByRole("main");
+  const tab = (name) => library.getByRole("tab", { name, exact: true });
+  const activeAudio = library.locator(".labPanel:not([hidden])");
+
+  await library
+    .getByRole("button", { name: "Play click", exact: true })
+    .press("Enter");
+  await activeAudio.locator(".labDots .active").waitFor();
+  await page.waitForFunction(
+    () => window.reviewAudioContexts.at(-1)?.state === "running",
+  );
+  await tab("Rhythm").press("ArrowRight");
+  assert.equal(await tab("Fretboard").getAttribute("aria-selected"), "true");
+  await page.waitForFunction(
+    () => window.reviewAudioContexts.at(-1)?.state === "closed",
+  );
+  await page
+    .getByRole("button", { name: "Find the octave", exact: true })
+    .press("Enter");
+  await page
+    .getByRole("button", { name: "D string, fret 4", exact: true })
+    .press("Enter");
+  await activeAudio
+    .getByRole("status")
+    .filter({ hasText: "Try a higher fret." })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "D string, fret 5", exact: true })
+    .press("Enter");
+  await activeAudio
+    .getByRole("status")
+    .filter({ hasText: "Correct." })
+    .waitFor();
+  await page
+    .getByRole("button", { name: "Next octave", exact: true })
+    .press("Enter");
+  await activeAudio
+    .getByText("Find the same note an octave higher on the G string.")
+    .waitFor();
+
+  await tab("Ear training").click();
+  await page
+    .getByRole("button", { name: "Play two notes", exact: true })
+    .press("Enter");
+  await page
+    .getByRole("button", { name: "Perfect fifth", exact: true })
+    .press("Enter");
+  await page.getByText(/[01] \/ 1 correct/).waitFor();
+  await page
+    .getByRole("button", { name: "Next interval", exact: true })
+    .press("Enter");
+  assert.ok(
+    await page
+      .getByRole("button", { name: "Perfect fifth", exact: true })
+      .isDisabled(),
+  );
+
+  await tab("Jam room").click();
+  await page
+    .getByRole("combobox", { name: "Groove", exact: true })
+    .selectOption("blues");
+  await page
+    .getByRole("combobox", { name: "Key", exact: true })
+    .selectOption("10");
+  const progression = library.getByRole("list", { name: "Chord progression" });
+  assert.equal(await progression.getByRole("listitem").count(), 12);
+  await progression.getByRole("listitem").nth(4).getByText("E♭7").waitFor();
+  await page
+    .getByRole("button", { name: "Play groove", exact: true })
+    .press("Enter");
+  await progression.locator('[aria-current="step"]').waitFor();
+  await page
+    .getByRole("button", { name: "Stop groove", exact: true })
+    .press("Enter");
+  assert.equal(await progression.locator('[aria-current="step"]').count(), 0);
+
+  const filters = library.getByRole("group", { name: "Filter Studio drills" });
+  const drills = library.getByRole("button", { name: /^Open in Studio: / });
+  assert.equal(await drills.count(), 10);
+  await filters
+    .getByRole("button", { name: "Fretboard", exact: true })
+    .press("Enter");
+  assert.equal(await drills.count(), 2);
+  await startActivity(
+    page,
+    "Open in Studio: One pitch, three positions",
+    "One pitch, three positions",
+  );
+  assert.equal(
+    await page
+      .getByRole("button", { name: "Loop passage" })
+      .getAttribute("aria-pressed"),
+    "true",
   );
 }
 
@@ -260,6 +367,8 @@ async function main() {
     await page.getByRole("button", { name: "Play", exact: true }).waitFor();
 
     await navigation(page, "Library").press("Enter");
+    await checkPracticeLab(page);
+    await navigation(page, "Library").press("Enter");
     await library
       .getByRole("button", { name: "Find a song", exact: true })
       .press("Enter");
@@ -300,6 +409,15 @@ async function main() {
       .press("Enter");
     await navigation(mobile.page, "Library").press("Enter");
     const phoneLibrary = await checkLibrary(mobile.page);
+    for (const name of ["Fretboard", "Ear training", "Jam room"]) {
+      await phoneLibrary.getByRole("tab", { name, exact: true }).click();
+      assert.ok(
+        await mobile.page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        name,
+      );
+    }
     await phoneLibrary
       .getByRole("link", { name: "Rhythm exercises" })
       .press("Enter");
@@ -324,7 +442,7 @@ async function main() {
     assert.deepEqual(mobile.errors, []);
     await mobile.context.close();
     console.log(
-      "Learning Library: hosted curriculum, keyboard lesson and rhythm playback, practice backup, Songs search, and 320px layout passed",
+      "Learning Library: hosted curriculum, practice backup, four lab experiments, Studio drills, Songs search, and 320px layout passed",
     );
   } finally {
     await browser.close();
