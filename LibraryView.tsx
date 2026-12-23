@@ -1,3 +1,4 @@
+import { Pick } from "./Controls";
 import React, {
   useState as state,
   useRef as ref,
@@ -230,17 +231,17 @@ export function LibraryView({
       </div>
       {jam && (
         <div className="tools wrap panel">
-          <select
+          <Pick
             aria-label="Part"
             value={variant}
             onChange={(e) => style(e.target.value)}
           >
             <option>Rhythm</option>
             <option>Lead</option>
-          </select>
+          </Pick>
           {variant === "Lead" ? (
             <>
-              <select
+              <Pick
                 aria-label="Jam key"
                 value={key}
                 onChange={(e) => Key(e.target.value)}
@@ -248,15 +249,15 @@ export function LibraryView({
                 {roots.map((k) => (
                   <option key={k}>{k}</option>
                 ))}
-              </select>
-              <select
+              </Pick>
+              <Pick
                 aria-label="Jam scale"
                 value={scale}
                 onChange={(e) => Scale(e.target.value)}
               >
                 <option>Major</option>
                 <option>Minor pentatonic</option>
-              </select>
+              </Pick>
             </>
           ) : (
             <span>{song.name} · current progression</span>
@@ -554,7 +555,7 @@ export function LibraryView({
                 </button>
               ))}
             </div>
-            <select
+            <Pick
               aria-label="Collection"
               value={course}
               onChange={(e) => B(e.target.value)}
@@ -565,7 +566,7 @@ export function LibraryView({
               ).map((c) => (
                 <option key={c}>{c}</option>
               ))}
-            </select>
+            </Pick>
           </div>
         </>
       )}

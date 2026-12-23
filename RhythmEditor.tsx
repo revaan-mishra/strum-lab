@@ -1,3 +1,4 @@
+import { Pick } from "./Controls";
 import React, { useState, useRef, useEffect } from "react";
 import { Song, timeline } from "./engine";
 import { Preview } from "./preview";
@@ -51,7 +52,7 @@ export function RhythmEditor({
   return (
     <div className="rhythmEdit">
       <div className="tools wrap">
-        <select
+        <Pick
           aria-label="Preview step"
           value={at}
           onChange={(e) => {
@@ -64,7 +65,7 @@ export function RhythmEditor({
               {i + 1} · {e.name}
             </option>
           ))}
-        </select>
+        </Pick>
         <button className="outline" onClick={() => hear(previewSong)}>
           Hear step
         </button>

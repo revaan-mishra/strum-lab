@@ -863,3 +863,43 @@ test("the plucking hand keeps the proportions seen in photos of players", () => 
     player.pick.apply = apply;
   }
 });
+
+test("strings that have not been played stay visible, and cued strings light up", () => {
+  const script = fs.readFileSync(path.join(web, "neck.js"), "utf8");
+  const HandRig = new Function(
+    "THREE",
+    "GuitarMotion",
+    script + ";return HandRig;",
+  )(THREE, GuitarMotion);
+  const wires = Array.from({ length: 6 }, () => ({
+    swing: { value: new THREE.Vector2() },
+    stop: { value: 0 },
+    push: { value: 0 },
+    fat: { value: 0 },
+    material: new THREE.MeshStandardMaterial({ color: 0xcccccc }),
+    color: 0xcccccc,
+    gauge: 0.02,
+    struck: -Infinity,
+    power: 0,
+  }));
+  const rig = { wires, player: {} };
+  const playing = {
+    strokeTime: performance.now() - 20,
+    hitRange: [2, 2],
+    hitStrings: [2],
+    strikeSpacing: 0,
+    x: neck.x,
+    last: { notes: [] },
+    cue: { now: [2], next: [4] },
+  };
+  HandRig.prototype.ring.call(rig, playing);
+  for (const w of wires)
+    assert.ok(Number.isFinite(w.swing.value.x + w.swing.value.y));
+  assert.ok(wires[2].swing.value.length() > 0);
+  assert.deepEqual(
+    wires.map((w) => w.fat.value > 0),
+    [false, false, true, false, true, false],
+  );
+  HandRig.prototype.ring.call(rig, { ...playing, cue: null });
+  assert.equal(wires[2].material.color.getHex(), 0xcccccc);
+});

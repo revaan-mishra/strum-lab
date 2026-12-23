@@ -19,7 +19,7 @@ const {
   timeline,
   ticks,
 } = require("../engine.ts");
-const { compile, scheduler } = require("../performance.ts");
+const { compile, cueAt, scheduler } = require("../performance.ts");
 
 const beat = ticks;
 const arrangement = (text, fields = {}) => ({
@@ -638,4 +638,34 @@ test("a chord brushed inside a fingerstyle passage keeps the bare hand", () => {
   const looped = digits(strokes, secondsAt, span);
   assert.ok(looped(span - 0.01)[0].until < 0.02);
   assert.ok(Number.isFinite(looped(0.01, true)[1].since));
+});
+
+test("string cues name the plucked string and the next one", () => {
+  const stroke = (tick, end, ...strings) => ({
+    tick,
+    end,
+    hits: strings.map((s) => ({ s, f: 0 })),
+  });
+  const score = {
+    strokes: [
+      stroke(0, 480, 1, 4),
+      stroke(480, 960, 3),
+      stroke(960, 1920, 3),
+      stroke(2400, 3360, 0, 1, 2, 3, 4, 5),
+    ],
+  };
+  const at = (...args) => {
+    const { now, next } = cueAt(score, ...args);
+    return [now, next];
+  };
+  assert.deepEqual(at(0), [[1, 4], [3]]);
+  // A repeated string is shown as playing first, then as the next one.
+  assert.deepEqual(at(500), [[3], []]);
+  assert.deepEqual(at(900), [[], [3]]);
+  // Nothing rings during a rest, and a full strum is not announced.
+  assert.deepEqual(at(2000), [[], []]);
+  assert.deepEqual(at(2400), [[0, 1, 2, 3, 4, 5], []]);
+  // At the end of a loop, the first string of the loop comes next.
+  assert.deepEqual(at(1000, 1920, 0), [[3], [1, 4]]);
+  assert.deepEqual(at(1000, 1920), [[3], []]);
 });

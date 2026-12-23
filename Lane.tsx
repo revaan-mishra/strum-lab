@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Event, Song } from "./engine";
-import { barStarts, type Score } from "./performance";
+import { barStarts, type Cue, type Score } from "./performance";
 import { ScoreBar, barWidth, isStrummed } from "./ScoreBar";
 
 const SPARE = 900; // Pixels kept ready on each side of the visible part.
@@ -19,6 +19,9 @@ export const Lane = React.memo(function Lane({
   lo,
   hi,
   select,
+  cue,
+  paged,
+  glide,
 }: {
   song: Song;
   events: Event[];
@@ -31,6 +34,10 @@ export const Lane = React.memo(function Lane({
   lo: number;
   hi: number;
   select: (i: number, range?: number) => void;
+  cue?: Cue;
+  // The tab stands still while the line moves across, then turns like a page.
+  paged: boolean;
+  glide: boolean;
 }) {
   const rail = useRef<HTMLDivElement>(null);
   const drag = useRef<{ start?: number; ignore?: boolean }>({}).current;
@@ -66,6 +73,49 @@ export const Lane = React.memo(function Lane({
     starts[index] +
     widths[index] *
       Math.min(1, Math.max(0, (tick - event.tick) / event.duration));
+  const [size, resize] = useState(0);
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(() => resize(rail.current!.clientWidth));
+    resize(rail.current!.clientWidth);
+    watch.observe(rail.current!);
+    return () => watch.disconnect();
+  }, []);
+  // Pages start on bar lines. What follows a page stays visible at its right edge.
+  const pages = useMemo(() => {
+    const room = Math.max(120, size * 0.7),
+      lines = [...bars].flatMap(([i, found]) =>
+        found.map(
+          ({ at }) =>
+            starts[i] +
+            (widths[i] * (at - events[i].tick)) / events[i].duration,
+        ),
+      ),
+      list = [0];
+    while (length - list[list.length - 1] > room) {
+      const start = list[list.length - 1];
+      // A bar wider than the screen is split.
+      list.push(
+        lines.findLast((x) => x > start + 1 && x <= start + room) ??
+          start + room,
+      );
+    }
+    return list;
+  }, [bars, starts, widths, events, length, size]);
+  const turn = useRef({ from: 0, to: 0, at: -1e9 }).current;
+  const view = () => {
+    if (!paged) return place;
+    // The page begins a little in from the left, clear of the string names.
+    const inset = Math.min(size * 0.15, size * 0.25 - 40);
+    const target = pages.findLast((x) => x <= place + 0.5)! + inset;
+    const now = performance.now();
+    if (target !== turn.to) {
+      turn.from = glide ? turn.to : target;
+      turn.to = target;
+      turn.at = now;
+    }
+    const k = glide ? Math.min(1, (now - turn.at) / 240) : 1;
+    return turn.from + (turn.to - turn.from) * (1 - (1 - k) ** 3);
+  };
   const follow = (x: number) => {
     const size = rail.current?.clientWidth || 1400;
     const edge = SPARE / 3;
@@ -81,17 +131,33 @@ export const Lane = React.memo(function Lane({
     }
   };
   useLayoutEffect(() => {
-    follow(place);
-    if (rail.current) rail.current.scrollLeft = place;
-  }, [place, from, to]);
+    const x = view();
+    follow(x);
+    if (rail.current) rail.current.scrollLeft = x;
+  }, [place, from, to, paged, pages, glide]);
   const last = Math.min(to, events.length - 1);
   return (
-    <div className={"lane " + (numbers ? "" : "strumLane")}>
+    <div
+      className={
+        "lane " + (numbers ? "" : "strumLane ") + (paged ? "paged" : "")
+      }
+    >
       {numbers && (
         <div className="strings" aria-hidden>
           {(events[0]?.stringNames?.slice().reverse() || [..."eBGDAE"]).map(
             (v, i) => (
-              <span key={i}>{v}</span>
+              <span
+                key={i}
+                className={
+                  cue?.now.includes(5 - i)
+                    ? "now"
+                    : cue?.next.includes(5 - i)
+                      ? "next"
+                      : ""
+                }
+              >
+                {v}
+              </span>
             ),
           )}
         </div>
@@ -101,6 +167,12 @@ export const Lane = React.memo(function Lane({
         ref={rail}
         onScroll={(e) => follow(e.currentTarget.scrollLeft)}
       >
+        {paged && (
+          <i
+            className="playhead"
+            style={{ left: `calc(25% + ${place.toFixed(1)}px)` }}
+          />
+        )}
         <i className="spacer" style={{ width: starts[from] }} />
         {events.slice(from, last + 1).map((e, k) => {
           const i = from + k;
@@ -113,6 +185,13 @@ export const Lane = React.memo(function Lane({
               index={i}
               active={index === i}
               next={goal === i}
+              ahead={
+                cue?.ahead !== undefined &&
+                cue.ahead >= e.tick &&
+                cue.ahead < e.tick + e.duration
+                  ? cue.ahead
+                  : -1
+              }
               tick={index === i ? tick : 0}
               dim={i < lo || i > hi}
               label={labels[i] && labels[i] !== labels[i - 1] ? labels[i] : ""}

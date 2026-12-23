@@ -1,3 +1,4 @@
+import { Pick } from "./Controls";
 import React, { useState as state, useEffect as effect, useRef } from "react";
 
 import { ArrowRight, Link, X, Upload } from "lucide-react";
@@ -246,7 +247,7 @@ export function Editor({ item, close, save }: any) {
         {field("Capo", "capo", "number")}
         <label>
           Beat unit
-          <select
+          <Pick
             value={s.denominator || 4}
             onChange={(e) => change({ denominator: +e.target.value })}
           >
@@ -255,13 +256,13 @@ export function Editor({ item, close, save }: any) {
                 1/{n}
               </option>
             ))}
-          </select>
+          </Pick>
         </label>
         {field("Pickup (ticks)", "pickup", "number")}
         {field("Beats per bar", "meter", "number")}
         <label>
           Tuning
-          <select
+          <Pick
             value={s.tuning || "Standard"}
             onChange={(e) =>
               change({ tuning: e.target.value, offsets: undefined })
@@ -272,7 +273,7 @@ export function Editor({ item, close, save }: any) {
             )}
             <option>Standard</option>
             <option>Drop D</option>
-          </select>
+          </Pick>
         </label>
         {field("Difficulty", "level")}
         {field("Tutorial URL", "link", "url")}

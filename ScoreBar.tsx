@@ -35,6 +35,7 @@ export const ScoreBar = React.memo(function ScoreBar({
   index: i,
   active,
   next,
+  ahead,
   tick,
   dim,
   label,
@@ -49,6 +50,7 @@ export const ScoreBar = React.memo(function ScoreBar({
   index: number;
   active: boolean;
   next: boolean;
+  ahead: number;
   tick: number;
   dim: boolean;
   label: string;
@@ -84,6 +86,10 @@ export const ScoreBar = React.memo(function ScoreBar({
       </span>,
     );
   }
+  // Only the note being played and the very next one are marked.
+  const current = active
+    ? line.findLastIndex((a) => a.tick <= tick && tick < a.end)
+    : -1;
   const techniques = marks.filter(([find]) => find.test(e.tech || ""));
   const spoken = line.map((a) =>
     a.dir === "p"
@@ -164,7 +170,11 @@ export const ScoreBar = React.memo(function ScoreBar({
                   <span
                     key={k}
                     className={
-                      active && a.tick <= tick && tick < a.end ? "sounding" : ""
+                      k === current
+                        ? "sounding"
+                        : a.tick === ahead
+                          ? "ahead"
+                          : ""
                     }
                     style={position(a.tick)}
                   >

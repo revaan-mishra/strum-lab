@@ -2,6 +2,14 @@
 
 # What’s new
 
+## 23 December 2026 · See the string, read the fast parts
+
+- **The string to pick lights up.** Gold is the string being played, green is the next one. It shows on the 3D strings, on the string names in the picking-hand close-up and beside the tab, and in the 2D chart. In fingerpicked chords the tab marks the one note to play, not the whole chord.
+- **Still tab.** In fast songs the tab stands still while a line moves across it, then turns like a page at a bar line. It switches on by itself from 130 BPM; the **Still tab** button works for any song.
+- **Speed without stopping.** Tap − or + while the song plays, or tap the number for a slider and presets. **Speed up as I loop** adds 5% each time round until you reach full speed.
+- **New menus.** Every dropdown in the app now uses one style that matches the rest, with full keyboard support.
+- **Fixed: missing strings.** Strings that had not been played yet were invisible in 3D while a song was playing.
+
 ## 23 December 2026 · A calmer fingerstyle hand
 
 - **A relaxed hand.** Reworked against photos of fingerstyle players: a softly bent thumb close to the index finger, fingers side by side, and hand and forearm in one line. The close-up camera sits lower, so you see the length of each finger. Fingers bend from the big knuckle in toward the palm and no longer run into each other.

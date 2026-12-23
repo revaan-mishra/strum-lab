@@ -14,6 +14,15 @@ const contentTypes = {
   ".gz": "application/gzip",
 };
 
+// Opens a choice control and picks the option with this value.
+async function choose(control, value) {
+  await control.click();
+  await control
+    .page()
+    .locator(`[role="option"][data-value="${value}"]`)
+    .click();
+}
+
 async function openHostedPlayer(browser, options = {}) {
   const context = await browser.newContext(options);
   await context.addInitScript(() => {
@@ -175,12 +184,11 @@ async function checkPracticeLab(page) {
   );
 
   await tab("Jam room").click();
-  await page
-    .getByRole("combobox", { name: "Groove", exact: true })
-    .selectOption("blues");
-  await page
-    .getByRole("combobox", { name: "Key", exact: true })
-    .selectOption("10");
+  await choose(
+    page.getByRole("combobox", { name: "Groove", exact: true }),
+    "blues",
+  );
+  await choose(page.getByRole("combobox", { name: "Key", exact: true }), "10");
   const progression = library.getByRole("list", { name: "Chord progression" });
   assert.equal(await progression.getByRole("listitem").count(), 12);
   await progression.getByRole("listitem").nth(4).getByText("E♭7").waitFor();

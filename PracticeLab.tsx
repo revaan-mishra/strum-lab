@@ -1,3 +1,4 @@
+import { Pick } from "./Controls";
 import React, { useRef, useState } from "react";
 import {
   Activity,
@@ -111,7 +112,7 @@ function Subdivisions() {
       <div className="labControlRow">
         <label className="labSelect">
           <span>Subdivision</span>
-          <select
+          <Pick
             value={pattern}
             onChange={(event) => {
               loop.stop();
@@ -124,7 +125,7 @@ function Subdivisions() {
                 {divisionNames[count]}
               </option>
             ))}
-          </select>
+          </Pick>
         </label>
         <Tempo bpm={bpm} setBpm={setBpm} />
         <Transport name="click" loop={loop} />
@@ -503,7 +504,7 @@ function JamRoom() {
       <div className="labControlRow">
         <label className="labSelect">
           <span>Groove</span>
-          <select
+          <Pick
             value={grooveId}
             onChange={(event) => {
               loop.stop();
@@ -515,11 +516,11 @@ function JamRoom() {
                 {title}
               </option>
             ))}
-          </select>
+          </Pick>
         </label>
         <label className="labSelect">
           <span>Key</span>
-          <select
+          <Pick
             value={key}
             onChange={(event) => {
               loop.stop();
@@ -531,7 +532,7 @@ function JamRoom() {
                 {noteNames[value]}
               </option>
             ))}
-          </select>
+          </Pick>
         </label>
         <Tempo bpm={bpm} setBpm={setBpm} />
         <Transport name="groove" loop={loop} />

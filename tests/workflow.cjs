@@ -185,6 +185,15 @@ async function add(page, chart) {
   await page.getByRole("heading", { name: title, exact: true }).waitFor();
 }
 
+// Opens a choice control and picks the option with this value.
+async function choose(control, value) {
+  await control.click();
+  await control
+    .page()
+    .locator(`[role="option"][data-value="${value}"]`)
+    .click();
+}
+
 async function select2D(page) {
   if (await button(page, "2D").isVisible()) await button(page, "2D").click();
   await page.locator(".simple").waitFor();
@@ -440,17 +449,13 @@ async function main() {
     const shelf = lookup
       .getByRole("region", { name: "Playable arrangements" })
       .locator("button.entry");
-    await lookup
-      .getByLabel("Where", { exact: true })
-      .selectOption("Collection");
+    await choose(lookup.getByLabel("Where", { exact: true }), "Collection");
     assert.equal(await shelf.count(), 2);
-    await lookup.getByLabel("Tuning", { exact: true }).selectOption("Drop D");
+    await choose(lookup.getByLabel("Tuning", { exact: true }), "Drop D");
     assert.equal(await shelf.count(), 1);
     await button(lookup, "Clear filters").click();
-    await lookup
-      .getByLabel("Where", { exact: true })
-      .selectOption("Collection");
-    await lookup.getByLabel("Level", { exact: true }).selectOption("Easier");
+    await choose(lookup.getByLabel("Where", { exact: true }), "Collection");
+    await choose(lookup.getByLabel("Level", { exact: true }), "Easier");
     assert.equal(await shelf.count(), 1);
     await button(lookup, "Rhythm guitar").click();
     await lookup.locator("#tab0").waitFor();
@@ -485,12 +490,14 @@ async function main() {
       await nav(online, "Songs").click();
       const where = online.getByLabel("Where", { exact: true });
       if (!count) {
-        await where.locator('option[value="Collection"]:disabled').waitFor({
-          state: "attached",
-        });
+        await where.click();
+        await online
+          .locator('[data-value="Collection"][aria-disabled="true"]')
+          .waitFor();
+        await online.keyboard.press("Escape");
         return;
       }
-      await where.selectOption("Collection");
+      await choose(where, "Collection");
       await online
         .getByRole("heading", { name: `Playable arrangements ${count}` })
         .waitFor();
@@ -711,6 +718,64 @@ async function main() {
     );
     console.log(
       "Next-chord finger guidance stays readable at 320px and identifies anchored fingers",
+    );
+    // A fast song: the tab stands still, and speed changes while it plays.
+    const brisk = await setup(await browser.newContext());
+    brisk.on("pageerror", (error) => errors.push(error.message));
+    await add(brisk, chartWithRest);
+    await brisk.setViewportSize({ width: 1200, height: 900 });
+    const stillTab = button(brisk, "Still tab");
+    const isStill = () => stillTab.getAttribute("aria-pressed");
+    if ((await isStill()) === "false") await stillTab.click();
+    assert.equal(await isStill(), "true");
+    const line = () =>
+      brisk.evaluate(() => ({
+        x: document.querySelector(".playhead").getBoundingClientRect().x,
+        page: document.querySelector(".lane .tabs").scrollLeft,
+      }));
+    await button(brisk, "Play").click();
+    await button(brisk, "Pause").waitFor();
+    const early = await line();
+    await brisk.waitForTimeout(500);
+    const later = await line();
+    assert.equal(later.page, early.page);
+    assert.ok(later.x > early.x + 5, "the line crosses the still tab");
+    await button(brisk, "Slower").click();
+    const shown = brisk.getByRole("button", { name: /^Speed 95%/ });
+    await shown.waitFor();
+    await brisk.waitForTimeout(500);
+    assert.ok(await button(brisk, "Pause").isVisible());
+    assert.ok((await line()).x > later.x, "playback carries on from its place");
+    await button(brisk, "Pause").click();
+    await shown.click();
+    await brisk.getByRole("switch", { name: /Speed up as I loop/ }).click();
+    assert.equal(
+      await brisk
+        .getByRole("button", { name: "Loop passage", exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
+    await brisk.keyboard.press("Escape");
+    // The choice control works from the keyboard, inside a dialog too.
+    await button(brisk, "Studio settings").click();
+    const hand = brisk.getByRole("combobox", { name: /Picking hand/ });
+    await hand.focus();
+    await brisk.keyboard.press("ArrowDown");
+    await brisk.getByRole("option", { name: "Auto" }).waitFor();
+    await brisk.keyboard.type("p");
+    await brisk.locator('[role="option"][data-at]').getByText("Pick").waitFor();
+    await brisk.keyboard.press("Enter");
+    assert.equal(await hand.getAttribute("data-value"), "Pick");
+    await hand.click();
+    await brisk.keyboard.press("Escape");
+    await brisk.locator('[role="combobox"][aria-expanded="true"]').waitFor({
+      state: "detached",
+    });
+    assert.ok(
+      await brisk.getByRole("dialog", { name: "Studio settings" }).isVisible(),
+    );
+    console.log(
+      "The tab stands still, speed changes while playing, and choices work by keyboard",
     );
     assert.deepEqual(errors, []);
   } finally {

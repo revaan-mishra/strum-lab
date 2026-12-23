@@ -50,12 +50,12 @@ The lessons and the public song collection are built into the player. They do no
 
 **[Open Strum Lab](https://revaan-mishra.github.io/strum-lab/play/)** with your guitar in your hands. The numbers match the picture.
 
-![The Strum Lab Studio with five numbered controls: Songs at the top, Play at the bottom, the gold and green key, the speed menu, and Loop this change](docs/how-to.jpg)
+![The Strum Lab Studio with five numbered controls: Songs at the top, Play at the bottom, the gold and green key, the speed control, and Loop this change](docs/how-to.jpg)
 
 1. **Pick a song.** Open **Songs** and choose one. On a phone, it’s in the ☰ menu. **Golden Hour** is a good first session, with four open chords.
 2. **Press Play.** The tab moves, the guide guitar sounds and both hands show you the part.
-3. **Follow the gold.** Gold is what you play now. Green is what comes next. The number on the neck is the finger to use: 1 index, 2 middle, 3 ring, 4 little.
-4. **Slow it down.** Choose a lower speed, such as 50%, until you can play it cleanly.
+3. **Follow the gold.** Gold is what you play now. Green is what comes next. The number on the neck is the finger to use: 1 index, 2 middle, 3 ring, 4 little. The string to pick lights up in the same colours, in 3D and beside the tab.
+4. **Slow it down.** Tap **−** until you can play it cleanly; the music carries on while you do. Tap the number for a slider and **Speed up as I loop**, which adds 5% each time round. For fast songs, **Still tab** keeps the notes in place while a line moves across them.
 5. **Loop the hard part.** Choose **Loop this change** to repeat one chord change. **Back to song** takes you out again.
 
 Your saved songs, lesson checks and practice history stay in your browser. [Read the full player’s guide](docs/PRACTICE.md).

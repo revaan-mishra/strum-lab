@@ -343,24 +343,33 @@ class HandRig {
         swing: { value: new T.Vector2() },
         stop: { value: 0 },
         push: { value: 0 },
+        fat: { value: 0 },
       };
     mesh.material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, state);
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform vec2 swing;uniform float stop;uniform float push;",
+          "#include <common>\nuniform vec2 swing;uniform float stop;uniform float push;uniform float fat;",
         )
         .replace(
           "#include <begin_vertex>",
           `#include <begin_vertex>
           float along=clamp((position.x-stop)/(30.0-stop),0.0,1.0);
+          transformed+=normal*fat;
           transformed.zy+=swing*sin(3.14159*along);
           transformed.z+=push*(position.x<stop?position.x/max(stop,.01):1.0-along);`,
         );
     };
     mesh.material.customProgramCacheKey = () => "wire";
-    return { ...state, gauge, struck: -Infinity, power: 0 };
+    return {
+      ...state,
+      gauge,
+      struck: -Infinity,
+      power: 0,
+      material: mesh.material,
+      color: mesh.material.color.getHex(),
+    };
   }
   ring(neck) {
     const clock = performance.now();
@@ -379,6 +388,19 @@ class HandRig {
       this.heard = neck.strokeTime;
     }
     this.wires.forEach((w, s) => {
+      // The string being played glows gold, the one to pick next glows green.
+      const lit = neck.cue?.now.includes(s)
+        ? 0xffb838
+        : neck.cue?.next.includes(s)
+          ? 0x35d692
+          : 0;
+      if (w.lit !== lit) {
+        w.lit = lit;
+        w.material.color.setHex(lit || w.color);
+        w.material.emissive.setHex(lit);
+        w.material.emissiveIntensity = 1.3;
+        w.fat.value = lit ? 0.028 : 0;
+      }
       const note = neck.last?.notes.find((n) => n.s === s);
       w.stop.value = note?.f ? neck.x(note.f) : 0;
       const age = (clock - w.struck) / 1000;
@@ -386,7 +408,8 @@ class HandRig {
         neck.still || !neck.strokeTime || age < 0 || age > 2.5
           ? 0
           : w.power * (0.03 + w.gauge) * Math.exp(-age * (1.7 + 0.35 * s));
-      const phase = age * (151 + 23 * s);
+      // A string that was never played has no age, and must simply stay straight.
+      const phase = size ? age * (151 + 23 * s) : 0;
       w.swing.value.set(size * Math.sin(phase), 0.5 * size * Math.cos(phase));
       w.push.value =
         note?.f && neck.last.notes.length === 1 && !neck.still
@@ -430,8 +453,62 @@ class HandRig {
     c.updateProjectionMatrix();
     return c;
   }
+  // String names where the strings enter the close-up, lit like the strings.
+  label(neck, view, x, y, size) {
+    const shown = neck.cues && size > 170;
+    this.names ||= Array.from({ length: 6 }, () => {
+      const el = document.createElement("span");
+      el.className = "stringName";
+      el.setAttribute("aria-hidden", "true");
+      neck.layer.append(el);
+      return el;
+    });
+    const letters = neck.last?.stringNames || [..."EADGBe"];
+    const stamp = [
+      shown,
+      x,
+      y,
+      size,
+      view.position.x.toFixed(2),
+      letters,
+    ].join();
+    const moved = stamp !== this.nameStamp;
+    this.nameStamp = stamp;
+    this.names.forEach((el, s) => {
+      const kind = neck.cue?.now.includes(s)
+        ? " now"
+        : neck.cue?.next.includes(s)
+          ? " next"
+          : "";
+      if (el.className !== "stringName" + kind)
+        el.className = "stringName" + kind;
+      if (moved) el.hidden = !shown;
+    });
+    if (!moved || !shown) return;
+    view.updateMatrixWorld();
+    const spots = this.names.map((_, s) => {
+      const p = v3();
+      for (let at = 8; at < 29; at += 0.05)
+        if (p.set(at, 0.16, neck.z(s)).project(view).x > -0.9) break;
+      return [x + (size * (1 + p.x)) / 2, y + (size * (1 - p.y)) / 2];
+    });
+    // Close strings get letters spread a little wider, so each stays readable.
+    const gap = Math.max(13.5, (spots[0][1] - spots[5][1]) / 5),
+      middle = (spots[0][1] + spots[5][1]) / 2;
+    this.names.forEach((el, s) => {
+      el.textContent = letters[s];
+      el.style.left = spots[s][0] + "px";
+      el.style.top = middle + (2.5 - s) * gap + "px";
+    });
+  }
   draw(neck, w, h) {
-    if (!neck.hands || neck.full) return;
+    if (!neck.hands || neck.full) {
+      if (this.names && this.nameStamp) {
+        this.nameStamp = "";
+        for (const el of this.names) el.hidden = true;
+      }
+      return;
+    }
     const r = neck.renderer,
       size = Math.floor(Math.min(h * 0.91, w * 0.248)),
       x = w - size - 9,
@@ -441,7 +518,9 @@ class HandRig {
     r.setViewport(x, y, size, size);
     const mix = this.player.mix ?? 0;
     this.fill.intensity = 0.95 * mix;
-    r.render(neck.scene, this.insetView(mix));
+    const view = this.insetView(mix);
+    r.render(neck.scene, view);
+    this.label(neck, view, x, h - y - size, size);
     this.fill.intensity = 0;
     r.setScissorTest(false);
     r.setViewport(0, 0, w, h);

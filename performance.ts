@@ -385,3 +385,43 @@ export function scheduler(
     }
   };
 }
+// The strings being played at a tick, and the ones the picking hand goes to next.
+// When both are the same string, it turns from now to next halfway through the note.
+export type Cue = {
+  now: number[];
+  next: number[];
+  key: string;
+  ahead?: number; // When the next stroke starts.
+};
+export function cueAt(
+  score: Pick<Score, "strokes">,
+  tick: number,
+  last = Infinity,
+  first?: number,
+): Cue {
+  const { strokes } = score;
+  let a = 0,
+    b = strokes.length;
+  while (a < b) {
+    const mid = (a + b) >> 1;
+    if (strokes[mid].tick <= tick) a = mid + 1;
+    else b = mid;
+  }
+  const playing = strokes[a - 1],
+    ahead =
+      strokes[a] && strokes[a].tick < last
+        ? strokes[a]
+        : first === undefined
+          ? undefined
+          : strokes.find((s) => s.tick >= first);
+  const sounding = playing && tick < playing.end ? playing : undefined;
+  // A full strum needs no aiming, so only plucked strings are announced.
+  const next = ahead && ahead.hits.length < 4 ? ahead.hits.map((n) => n.s) : [];
+  const until = ahead && ahead.tick > tick ? ahead.tick : playing?.end;
+  const late = sounding && tick - sounding.tick > (until! - sounding.tick) / 2;
+  const now = sounding
+    ? sounding.hits.map((n) => n.s).filter((s) => !late || !next.includes(s))
+    : [];
+  const then = next.filter((s) => !now.includes(s));
+  return { now, next: then, key: now + "|" + then, ahead: ahead?.tick };
+}

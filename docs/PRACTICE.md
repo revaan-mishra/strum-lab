@@ -74,7 +74,9 @@ If the choice is wrong for a song, open **Studio settings** and set **Picking ha
 
 Down and up arrows show strum direction. A picked string has its own label. An empty subdivision can let a previous note ring, while a rest releases it.
 
-- **Speed** stretches the timing of the same part. Start here.
+- **Speed** stretches the timing of the same part. Start here. Tap **−** and **+** while you play, or tap the number for a slider and presets.
+- **Speed up as I loop**, under the speed number, adds 5% each time the loop comes round, until you reach full speed.
+- **Still tab** stops the tab from scrolling. A line moves across it and the page turns at a bar line. It switches on by itself in fast songs.
 - **Rhythm only** lets you concentrate on attacks.
 - **Simplify** reduces supported parts to one attack per chord change. **Restore original** brings back the arrangement.
 - **Loop & backing** adjusts the loop boundaries. An attached backing track runs on a separate clock and may drift.

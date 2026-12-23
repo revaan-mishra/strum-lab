@@ -1,4 +1,5 @@
 import { digits, type Picking } from "./fingerstyle";
+import { Pick, Speed } from "./Controls";
 import React, {
   useState as state,
   useEffect as effect,
@@ -7,6 +8,7 @@ import React, {
 } from "react";
 
 import {
+  BookOpen,
   ChevronRight,
   Play,
   Pause,
@@ -37,8 +39,12 @@ import {
   barStarts,
   moveInto,
   clockFor,
+  cueAt,
+  type Cue,
   type Stroke,
 } from "./performance";
+
+const FAST = 130; // Beats per minute at which the tab stops scrolling by itself.
 
 import { Clip } from "./Clip";
 import { audio, bank, $, useSaved, tempoOf } from "./shared";
@@ -142,6 +148,8 @@ export function Studio({
       Math.min(300, Math.max(30, tempoOf(back) || song.speed)),
     ),
     [guide, G] = state(mode === "Learn"),
+    [climb, setClimb] = state(false),
+    [paged, setPaged] = useSaved("sl-paged", null),
     [volume, mix] = state(0.55);
   const [rhythm, setRhythm] = state(!!initial.rhythm);
   const cues = mode === "Learn" && !rhythm;
@@ -254,6 +262,7 @@ export function Studio({
     if (!n.transport) {
       n.fingers = handFor(score.strokes, ev.tick);
       n.digits = null;
+      n.cue = cues ? cueAt(score, E[idx].tick) : null;
     }
     n.still = still;
     n.hands = hands;
@@ -590,6 +599,14 @@ export function Studio({
             );
             if (lap !== pass) {
               pass = lap;
+              if (r.climb && !capture) {
+                // One click leads into the faster round.
+                r.climb();
+                r.climb = 0;
+                pick(first);
+                r.lead = true;
+                return;
+              }
               round(pass);
               which = -1;
               move = 0;
@@ -623,6 +640,13 @@ export function Studio({
                 n.approach(1 - (E[aim].tick - t) / beatAt(song, t).unit);
               n.fingers = handFor(strokes, t);
               n.digits = plucking(secondsAt(t), lap > 0);
+              const cue = n.cues
+                ? cueAt(score, t, to, repeat ? from : undefined)
+                : null;
+              if (cue?.key !== n.cue?.key) {
+                n.cue = cue;
+                n.dirty = true;
+              }
               if (a) {
                 n.dir = a.dir;
                 n.pickUp = !!a.up;
@@ -708,6 +732,31 @@ export function Studio({
     }
   }
 
+  // A new speed takes over from the same spot, without stopping the music.
+  function setSpeed(v: number) {
+    if (v === speed) return;
+    if (r.running && !r.capture && !r.preview) r.carryOn = true;
+    else stop();
+    S(v);
+  }
+  effect(() => {
+    if (!r.carryOn) return;
+    r.carryOn = false;
+    const played = r.played;
+    stop(false);
+    start().then(() => (r.played += played));
+  }, [speed]);
+  r.climb = climb && speed < 100 ? () => setSpeed(Math.min(100, speed + 5)) : 0;
+  function toggleClimb(on: boolean) {
+    setClimb(on);
+    if (!on) return;
+    if (!loop) {
+      stop();
+      Loop(true);
+      pick(lo);
+    }
+    if (speed >= 100) setSpeed(70);
+  }
   function change(v: string) {
     stop();
     r.ended = false;
@@ -761,6 +810,18 @@ export function Studio({
     return () => window.removeEventListener("keydown", key);
   });
   const { beat, count } = beatAt(song, tick);
+  const tempo = song.tempos?.findLast((m) => m.tick <= tick)?.bpm || song.speed;
+  // Above this pace, notes sliding past are hard to read, so the tab stays put.
+  const fast = (song.speed * speed) / 100 >= FAST;
+  const pages = paged ?? fast;
+  const cue = cues
+    ? cueAt(
+        score,
+        tick,
+        E[hi].tick + E[hi].duration - trimB,
+        loop ? E[lo].tick + trimA : undefined,
+      )
+    : undefined;
   const [camera, view] = state({ front: false, full: false, top: false });
   effect(() => {
     const n = r.neck;
@@ -932,20 +993,17 @@ export function Studio({
               Rhythm only
             </button>
           )}
+          <button
+            aria-pressed={pages}
+            title="Keep the tab still and turn it like a page"
+            onClick={() => setPaged(!pages)}
+          >
+            <BookOpen size={15} /> Still tab
+          </button>
           {(goal >= 0 || inChange) && (
             <button aria-pressed={inChange} onClick={changeLoop}>
               <Repeat2 size={15} />
               {inChange ? "Back to song" : "Loop this change"}
-            </button>
-          )}
-          {inChange && (
-            <button
-              onClick={() => {
-                stop();
-                S(Math.max(50, speed - 10));
-              }}
-            >
-              Slower
             </button>
           )}
         </div>
@@ -1070,6 +1128,7 @@ export function Studio({
               <ChordChart
                 event={ev}
                 next={cues ? destination : undefined}
+                cue={cue}
                 left={left}
               />
             )}
@@ -1089,6 +1148,9 @@ export function Studio({
           lo={lo}
           hi={hi}
           select={selectBar}
+          cue={cue}
+          paged={pages}
+          glide={playing && !still}
         />
         <div className="row transport">
           <div className="tools">
@@ -1104,7 +1166,7 @@ export function Studio({
             >
               <Repeat2 size={20} />
             </button>
-            <select
+            <Pick
               aria-label="Passage"
               value={lo + "-" + hi}
               onChange={(e) => {
@@ -1126,7 +1188,7 @@ export function Studio({
               <option hidden value={lo + "-" + hi}>
                 {lo + 1} – {hi + 1}
               </option>
-            </select>
+            </Pick>
           </div>
           <div className="tools">
             <button title="Restart" onClick={() => seek(lo)}>
@@ -1166,31 +1228,13 @@ export function Studio({
               {labels[idx]}
               {ahead[0] ? " → " + ahead[0] : ""} {beat + 1}/{count}
             </aside>
-            <span className="muted">
-              {Math.round(
-                ((song.tempos?.findLast((m) => m.tick <= tick)?.bpm ||
-                  song.speed) *
-                  speed) /
-                  100,
-              )}{" "}
-              BPM
-            </span>
-            <select
-              value={speed}
-              aria-label="Speed"
-              onChange={(e) => {
-                stop();
-                S(+e.target.value);
-              }}
-            >
-              {[50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100, 110, 125].map(
-                (v) => (
-                  <option key={v} value={v}>
-                    {v}%
-                  </option>
-                ),
-              )}
-            </select>
+            <Speed
+              speed={speed}
+              bpm={tempo}
+              climb={climb}
+              change={setSpeed}
+              setClimb={toggleClimb}
+            />
           </div>
         </div>
       </div>
@@ -1276,7 +1320,7 @@ export function Studio({
           </label>
           <label>
             Start on beat
-            <select
+            <Pick
               value={trimA}
               onChange={(e) => {
                 trimStart(+e.target.value);
@@ -1297,11 +1341,11 @@ export function Studio({
                   </option>
                 ),
               )}
-            </select>
+            </Pick>
           </label>
           <label>
             End after beat
-            <select
+            <Pick
               value={trimB}
               onChange={(e) => {
                 trimEnd(+e.target.value);
@@ -1329,12 +1373,12 @@ export function Studio({
                     {i + 1} of last event
                   </option>
                 ))}
-            </select>
+            </Pick>
           </label>
         </div>{" "}
         <label>
           Backing track
-          <select
+          <Pick
             value={back?.id || ""}
             onChange={(e) => {
               const t = library.find((a: any) => a.id === e.target.value);
@@ -1355,7 +1399,7 @@ export function Studio({
                   {x.name}
                 </option>
               ))}
-          </select>
+          </Pick>
         </label>
         <div className="formgrid">
           <label>
@@ -1438,7 +1482,7 @@ export function Studio({
         </div>
         <label>
           Picking hand for this song
-          <select
+          <Pick
             value={picking}
             onChange={(e) => {
               stop();
@@ -1448,11 +1492,11 @@ export function Studio({
             <option value="Auto">Auto</option>
             <option value="Fingers">Fingers</option>
             <option value="Pick">Pick</option>
-          </select>
+          </Pick>
         </label>
         <label>
           Microphone or interface
-          <select
+          <Pick
             value={device}
             onChange={(e) => {
               off();
@@ -1467,7 +1511,7 @@ export function Studio({
                   {d.label || "Input"}
                 </option>
               ))}
-          </select>
+          </Pick>
         </label>
         <div className="tools wrap">
           <button className="outline" onClick={() => (mic ? off() : connect())}>
@@ -1603,10 +1647,12 @@ function ChordChart({
   event,
   next,
   left,
+  cue,
 }: {
   event: Event;
   next?: Event;
   left: boolean;
+  cue?: Cue;
 }) {
   const frets = (e?: Event) =>
     e ? e.notes.filter((n) => n.f > 0).map((n) => n.f) : [];
@@ -1664,8 +1710,14 @@ function ChordChart({
               {g.string} · {g.action} {g.detail}
             </title>
             <path
-              stroke="#ccc6bc"
-              strokeWidth={3 - s * 0.4}
+              stroke={
+                cue?.now.includes(s)
+                  ? "#ffc45e"
+                  : cue?.next.includes(s)
+                    ? "#7ee2b1"
+                    : "#ccc6bc"
+              }
+              strokeWidth={3 - s * 0.4 + (cue?.now.includes(s) ? 2.5 : 0)}
               d={`M${xFor(s)} 47v${rows * 36}`}
             />
             <text x={xFor(s)} y={32}>

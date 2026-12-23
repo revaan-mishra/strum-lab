@@ -407,7 +407,7 @@ select option {
   color: white;
   background: #282823;
 }
-.foot select {
+.foot .pick button {
   max-width: 290px;
 }
 label {
@@ -864,7 +864,7 @@ video {
   dialog {
     padding: 15px;
   }
-  .transport select {
+  .transport .pick button {
     max-width: 110px;
   }
   .transport button {
@@ -1057,7 +1057,7 @@ main {
   height: 100%;
   border-radius: 6px;
 }
-.studioStrip select {
+.studioStrip .pick button {
   font-size: 13px;
   padding: 6px 9px;
   background: #242822;
@@ -1220,7 +1220,7 @@ main {
     gap: 2px;
   }
   .studiohead button,
-  .studiohead select {
+  .studiohead .pick button {
     font-size: 12px;
     padding: 9px 7px;
   }
@@ -1243,7 +1243,7 @@ main {
     font-size: 12px;
     padding: 4px;
   }
-  .columns select {
+  .columns .pick button {
     font-size: 12px;
   }
   .necktop .viewTools {
@@ -1645,7 +1645,7 @@ select {
   .panel {
     padding: 15px;
   }
-  .transport select {
+  .transport .pick button {
     max-width: 42vw;
   }
 }
@@ -1907,7 +1907,7 @@ select {
   .transport .tools {
     gap: 4px;
   }
-  .transport select {
+  .transport .pick button {
     max-width: 33vw;
   }
   .wide .studiohead {
@@ -1927,7 +1927,7 @@ select {
   .studioStrip span:last-child {
     display: none;
   }
-  .studioStrip select {
+  .studioStrip .pick button {
     max-width: 30vw;
   }
   .scoreBar {
@@ -1944,7 +1944,7 @@ select {
   font-size: 13px;
   margin: 5px 0;
 }
-.rhythmEdit select {
+.rhythmEdit .pick button {
   max-width: 9rem;
 }
 .hitGrid {
@@ -2395,10 +2395,13 @@ select {
   background: #111511;
 }
 .lane .scoreBar.selected .gridNotes div span:not(:empty) {
+  background: #111511;
+}
+.lane .scoreBar.selected .gridNotes div span.sounding:not(:empty) {
   background: #ffc45e;
   color: #201204;
 }
-.lane .scoreBar.upNext .gridNotes div span:not(:empty) {
+.lane .scoreBar .gridNotes div span.ahead:not(:empty) {
   color: #b9f7d8;
   box-shadow: 0 0 0 2px #7ee2b1;
 }
@@ -2464,7 +2467,7 @@ select {
   margin-bottom: 20px;
 }
 .songFilters button,
-.songFilters select {
+.songFilters .pick button {
   min-height: 40px;
 }
 .songFilters button:disabled,
@@ -2824,7 +2827,7 @@ select {
   color: #e3d8c9;
   font-size: 13px;
 }
-.labSelect select {
+.labSelect .pick button {
   min-height: 44px;
   max-width: 100%;
 }
@@ -3035,5 +3038,244 @@ select {
   }
   .labChords li {
     padding-inline: 7px;
+  }
+}
+
+/* Choices and speed: one floating panel style */
+.pick {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.pick > button {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  justify-content: space-between;
+  padding: 8px 12px 8px 14px;
+  border-radius: 10px;
+  background: #ffffff0e;
+  color: #f2ecdf;
+  font-size: 14px;
+}
+.pick > button:hover,
+.pick > button[aria-expanded="true"] {
+  background: #ffffff1c;
+}
+.pick > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick > button > svg {
+  flex: none;
+  opacity: 0.6;
+}
+label > .pick {
+  display: flex;
+  margin-top: 6px;
+}
+.panelBox {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid #ffffff1f;
+  border-radius: 14px;
+  background: #242a26;
+  color: #f2ecdf;
+  box-shadow: 0 14px 44px #000a;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pickList {
+  max-width: min(360px, calc(100vw - 16px));
+}
+.pickList > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pickList > div[data-at] {
+  background: #ffffff16;
+}
+.pickList > div[aria-selected="true"] {
+  color: var(--gold);
+}
+.pickList > div[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+.speed {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  background: #ffffff0e;
+}
+.transport .speed > button {
+  min-height: 44px;
+  min-width: 42px;
+  padding: 6px 10px;
+}
+.speed > button:disabled {
+  opacity: 0.35;
+}
+.transport .speed > .speedNow {
+  display: grid;
+  gap: 1px;
+  min-width: 74px;
+  padding: 5px 4px;
+  justify-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.speedNow strong {
+  font: 650 16px/18px system-ui;
+}
+.speedNow small {
+  font-size: 11px;
+  line-height: 13px;
+  color: var(--soft);
+}
+.speedBox {
+  width: min(320px, calc(100vw - 16px));
+  padding: 16px;
+}
+.speedBox input[type="range"] {
+  width: 100%;
+  margin: 0 0 12px;
+}
+.speedSteps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+.speedSteps button {
+  min-height: 40px;
+  padding: 6px 0;
+  background: #ffffff0e;
+}
+.speedSteps button[aria-pressed="true"] {
+  background: var(--gold);
+  color: #201204;
+}
+.speedBox .switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 0 0;
+  cursor: pointer;
+}
+.speedBox .switch input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 42px;
+  height: 25px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 13px;
+  background: #ffffff2b;
+  transition: background 0.17s;
+}
+.speedBox .switch input:after {
+  content: "";
+  position: absolute;
+  inset: 3px auto auto 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.17s;
+}
+.speedBox .switch input:checked {
+  background: #4fb98a;
+}
+.speedBox .switch input:checked:after {
+  translate: 17px 0;
+}
+.speedNow small,
+.speedBox .switch small {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.speedBox .switch small {
+  display: block;
+  margin-top: 2px;
+  color: var(--soft);
+}
+
+/* Which string to pick: the same gold and green on every string name */
+.lane .strings {
+  padding: 0 4px;
+  text-align: center;
+}
+.lane .strings span {
+  min-width: 18px;
+  border-radius: 6px;
+}
+.strings .now,
+.stringName.now {
+  background: #ffc45e;
+  color: #201204;
+  font-weight: 700;
+}
+.strings .next,
+.stringName.next {
+  color: #b9f7d8;
+  box-shadow: inset 0 0 0 1.5px #7ee2b1;
+  font-weight: 700;
+}
+.stringName {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: #10130fd9;
+  color: #ddd8ca;
+  font:
+    11px/13px ui-monospace,
+    monospace;
+  text-align: center;
+  pointer-events: none;
+}
+.reverse .stringName {
+  scale: -1 1;
+}
+.stringName[hidden] {
+  display: none;
+}
+
+/* The still tab: the line crosses the page instead of the page crossing the line */
+.lane.paged:after {
+  display: none;
+}
+.lane .playhead {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1px;
+  border-radius: 2px;
+  background: #ffca85;
+  box-shadow: 0 0 18px #ffb852;
+  pointer-events: none;
+}
+@media (max-width: 600px) {
+  .practiceRow {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .practiceRow .tools {
+    display: contents;
   }
 }
