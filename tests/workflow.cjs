@@ -813,6 +813,13 @@ async function main() {
     await tuning
       .getByText("Lesson 2 of 8 · Change between two chords")
       .waitFor();
+    // A new speed during the count starts the count again, not the music.
+    await button(tuning, "Play").click();
+    await tuning.locator(".countIn").waitFor();
+    await button(tuning, "Slower").click();
+    await tuning.waitForTimeout(400);
+    await tuning.locator(".countIn").waitFor({ timeout: 1000 });
+    await button(tuning, "Pause").click();
     await nav(tuning, "Home").click();
     await tuning
       .getByRole("heading", { name: "Change between two chords", exact: true })

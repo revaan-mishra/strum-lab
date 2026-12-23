@@ -272,7 +272,8 @@ function App() {
   }, [notice]);
   function nav(p: string) {
     if (p !== "Studio") {
-      setInitial({});
+      // Coming back to Studio, a lesson is still that lesson.
+      setInitial(({ lesson }: any) => (lesson ? { lesson } : {}));
       setBack(null);
     }
     toggle(false);
@@ -395,7 +396,7 @@ function App() {
       if (ids.length > 1) ids.forEach((id, i) => numbers.set(id, i + 1));
     return numbers;
   }, [entries]);
-  // “easy” with no better title match: say what the list shows.
+  // “easy” lists a level, so say so.
   const levelNamed = levelWord(typed);
   const counts = React.useMemo(
     () => countChoices(found, filters),

@@ -3831,3 +3831,23 @@ label > .pick {
     padding: 6px 0;
   }
 }
+
+/* Safari on an iPhone zooms the whole page into any field with smaller text */
+@media (max-width: 850px) {
+  input:not([type="checkbox"], [type="range"]),
+  select,
+  textarea,
+  .find input,
+  .formgrid input {
+    font-size: 16px;
+  }
+}
+@media (max-width: 650px) {
+  .songLookup .find.online {
+    gap: 6px;
+    padding-inline: 10px 6px;
+  }
+  .songLookup .find.online input {
+    padding-inline: 2px;
+  }
+}

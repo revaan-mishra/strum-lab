@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { audio } from "./shared";
 
 export const stepsPerBeat = 12;
 
@@ -8,6 +9,7 @@ export class PracticeSound {
   private voices = new Set<AudioScheduledSourceNode>();
 
   async ready() {
+    audio.session();
     const context = (this.context ??= new AudioContext());
     if (context.state !== "running") await context.resume();
     return context === this.context ? context : undefined;

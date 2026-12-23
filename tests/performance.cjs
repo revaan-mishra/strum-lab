@@ -20,6 +20,7 @@ const {
   ticks,
 } = require("../engine.ts");
 const { compile, countIn, cueAt, scheduler } = require("../performance.ts");
+const { nearString } = require("../tuning.ts");
 
 const beat = ticks;
 const arrangement = (text, fields = {}) => ({
@@ -696,4 +697,30 @@ test("the count-in leads up to the beat where the music starts", () => {
     countIn({ ...song, pickup: 960 }, 0, 1).map((c) => c.say),
     [4, 1, 2, 3],
   );
+});
+
+test("the tuner never mistakes a slack string for the one below it", () => {
+  const strings = [40, 45, 50, 55, 59, 64];
+  // E is tuned and A comes next, but it is more than three semitones slack.
+  assert.equal(nearString(41.6, strings, 1, [0]), 1);
+  // A clearly different string wins over the expected one.
+  assert.equal(nearString(55.3, strings, 1, [0]), 3);
+  // Going back to a string that is already tuned.
+  assert.equal(nearString(40.2, strings, 1, [0]), 0);
+});
+
+test("the tuner hears the lowest strings in the song collection", () => {
+  const rate = 48000;
+  for (const midi of [33, 35, 36, 38, 40, 64]) {
+    const hz = 440 * 2 ** ((midi - 69) / 12);
+    // A quiet fundamental, as a small microphone hears it.
+    const wave = new Float32Array(8192).map((_, i) =>
+      [0.35, 1, 0.7, 0.5, 0.3].reduce(
+        (sum, size, h) =>
+          sum + 0.1 * size * Math.sin((2 * Math.PI * hz * (h + 1) * i) / rate),
+        0,
+      ),
+    );
+    assert.ok(Math.abs(PitchLab.pitch(wave, rate, 45) - midi) < 0.05);
+  }
 });

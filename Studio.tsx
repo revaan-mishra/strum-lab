@@ -348,12 +348,14 @@ export function Studio({
     r.source?.disconnect();
     listen(false);
     level(0);
+    audio.session();
   }
   async function connect() {
     if (r.stream) return true;
     const request = ++r.inputId;
     try {
       await audio.ready();
+      audio.session(true);
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           deviceId: device ? { exact: device } : undefined,
@@ -797,9 +799,11 @@ export function Studio({
   effect(() => {
     if (!r.carryOn) return;
     r.carryOn = false;
-    const played = r.played;
+    const played = r.played,
+      counting = !!r.counting;
     stop(false);
-    start(false, undefined, true).then(() => (r.played += played));
+    // Still counting in? Count again at the new speed.
+    start(false, undefined, !counting).then(() => (r.played += played));
   }, [speed]);
   r.climb = climb && speed < 100 ? () => setSpeed(Math.min(100, speed + 5)) : 0;
   function toggleClimb(on: boolean) {
@@ -1128,7 +1132,7 @@ export function Studio({
         tune={openTuner}
         point={setPointed}
       />
-      <div className="stage" data-hint={pointed}>
+      <div className="stage" data-hint={playing ? "" : pointed}>
         <div className="studioStrip">
           <span className="count srOnly">
             Count {beat + 1} / {count}

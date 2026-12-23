@@ -1,11 +1,11 @@
 "use strict";
 const PitchLab = (() => {
   // Difference function with a normalized running mean, then a parabolic lag estimate.
-  function pitch(x, sr) {
+  function pitch(x, sr, lowest = 65) {
     const skip = sr > 64000 ? 4 : sr > 30000 ? 2 : 1,
       rate = sr / skip;
     const max = Math.min(
-      Math.floor(rate / 65),
+      Math.floor(rate / lowest),
       Math.floor(x.length / skip / 2) - 1,
     );
     const n = Math.min(Math.floor(x.length / skip) - max, 1600);

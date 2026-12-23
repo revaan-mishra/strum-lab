@@ -2,6 +2,13 @@
 
 # What’s new
 
+## 23 December 2026 · Fixes
+
+- **Tuner.** A very slack string is no longer mistaken for the one below it, which gave the wrong direction. A string that slips loses its tick, and songs tuned as low as B can be tuned too.
+- **Count-in.** Changing the speed during the count starts the count again instead of skipping it.
+- **iPhone.** Sound is set to play with the silent switch on, and tapping a text box no longer zooms the page.
+- **Hints.** The green outline goes away while the music plays.
+
 ## 23 December 2026 · Easier to start, less to scroll
 
 - **New to guitar?** Home asks newcomers and takes them through the tuner to lesson 1.

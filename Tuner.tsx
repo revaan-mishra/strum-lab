@@ -3,6 +3,7 @@ import { Check, Mic, Volume2, X } from "lucide-react";
 import { songStringNames, tuningOffsets, type Song } from "./engine";
 import { audio, bank } from "./shared";
 import { read, write } from "./storage";
+import { nearString } from "./tuning";
 
 const places = [
   "thickest string",
@@ -51,6 +52,7 @@ export function Tuner({
     live.source?.disconnect();
     live.stream?.getTracks().forEach((t: MediaStreamTrack) => t.stop());
     live.stream = live.source = null;
+    audio.session();
   };
   useEffect(() => {
     live.open = true;
@@ -69,7 +71,7 @@ export function Tuner({
     };
   }, []);
   const choose = (i: number) => {
-    live.steady = 0;
+    live.steady = live.slipped = 0;
     live.quietUntil = 0;
     live.heard = [];
     live.string = i;
@@ -95,12 +97,16 @@ export function Tuner({
     );
   }
   async function listen() {
+    if (live.asking || live.stream) return;
+    live.asking = true;
     try {
       await audio.ready();
       const device = read("sl-device", "");
+      audio.session(true);
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          deviceId: device ? { exact: device } : undefined,
+          // The chosen input may be unplugged. Any other beats none.
+          deviceId: device ? { ideal: device } : undefined,
           echoCancellation: false,
           autoGainControl: false,
           noiseSuppression: false,
@@ -120,7 +126,7 @@ export function Tuner({
         meter.getFloatTimeDomainData(wave);
         const loud = wave.reduce((a, v) => Math.max(a, Math.abs(v)), 0) > 0.007;
         const pitch = loud
-          ? PitchLab.pitch(wave, audio.context.sampleRate)
+          ? PitchLab.pitch(wave, audio.context.sampleRate, 45)
           : null;
         if (pitch == null) {
           live.heard = [];
@@ -129,31 +135,36 @@ export function Tuner({
         // The middle of a few readings: one odd reading must not move the needle.
         live.heard = [...live.heard, pitch].slice(-5);
         if (live.heard.length < 3) return;
-        const steady = [...live.heard].sort((a: number, b: number) => a - b)[
+        let steady = [...live.heard].sort((a: number, b: number) => a - b)[
           live.heard.length >> 1
         ];
+        // A strong overtone can read as the same note an octave up.
+        if (Math.abs(steady - 12 - targets[live.string]) < 0.6) steady -= 12;
         if (live.auto) {
-          const distance = (i: number) => Math.abs(steady - targets[i]);
-          const nearest = targets.reduce(
-            (best: number, _: number, i: number) =>
-              distance(i) < distance(best) ? i : best,
-            0,
-          );
-          if (nearest !== live.string) {
+          const other = nearString(steady, targets, live.string, live.tuned);
+          if (other !== live.string) {
             // The string just tuned rings on for a while.
-            if (nearest === live.last && performance.now() < live.ringing)
-              return;
+            if (other === live.last && performance.now() < live.ringing) return;
             const heard = live.heard;
-            choose(nearest);
+            choose(other);
             live.heard = heard;
           }
         }
         const off = Math.round((steady - targets[live.string]) * 100);
+        const i = live.string,
+          done = live.tuned.includes(i);
+        // Nothing to say about a stray sound once this string is right.
+        if (done && Math.abs(off) > 150) return;
         setCents(off);
+        // A tuned string that has slipped needs another turn.
+        live.slipped = Math.abs(off) > 15 ? (live.slipped || 0) + 1 : 0;
+        if (live.slipped > 5 && done) {
+          live.tuned = live.tuned.filter((s: number) => s !== i);
+          setTuned(live.tuned);
+        }
         live.steady = Math.abs(off) <= CLOSE ? live.steady + 1 : 0;
         if (live.steady < 6) return;
-        const i = live.string;
-        if (!live.tuned.includes(i)) live.tuned = [...live.tuned, i];
+        if (!done) live.tuned = [...live.tuned, i];
         setTuned(live.tuned);
         const left = [1, 2, 3, 4, 5]
           .map((step) => (i + step) % 6)
@@ -164,9 +175,12 @@ export function Tuner({
         else live.steady = 0;
       }, 90);
     } catch {
+      audio.session();
       setProblem(
         "The microphone isn’t available. Play each note below and match your string to it by ear.",
       );
+    } finally {
+      live.asking = false;
     }
   }
   const all = tuned.length === 6;
@@ -178,13 +192,13 @@ export function Tuner({
         ? tuned.length
           ? `Good. Now pick the ${places[string]}.`
           : auto
-            ? "Pick any string and let it ring."
+            ? "Start with the thickest string and let it ring."
             : `Pick the ${places[string]} and let it ring.`
         : "Listen to the note, then turn the tuning peg until your string matches."
       : near
         ? "In tune. Let it ring…"
         : Math.abs(cents) > 350
-          ? `That’s a long way off. Check you’re picking the ${places[string]}.`
+          ? `Far too ${cents < 0 ? "low" : "high"}. Check you’re on the ${places[string]}, then ${cents < 0 ? "tighten" : "loosen"} it slowly.`
           : cents < 0
             ? "Too low. Tighten the string a little."
             : "Too high. Loosen the string a little.";

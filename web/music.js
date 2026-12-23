@@ -365,10 +365,21 @@ class StudioAudio {
     this.config = { capo: 0, treble: false, clickVolume: 65, guitarVolume: 82 };
   }
 
+  // On an iPhone, web sound obeys the silent switch unless the page says it is music.
+  session(microphone = false) {
+    try {
+      if (navigator.audioSession)
+        navigator.audioSession.type = microphone
+          ? "play-and-record"
+          : "playback";
+    } catch {}
+  }
+
   async ready() {
     if (!this.context) {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) throw new Error("This browser does not have Web Audio.");
+      this.session();
       this.context = new Audio();
       const limiter = this.context.createDynamicsCompressor();
       limiter.threshold.value = -17;
