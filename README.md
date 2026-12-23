@@ -40,6 +40,12 @@ Browse **921 title-and-artist pairs** from Revaan Mishra’s curated collection,
 - 27 bass parts are listed for discovery, with playback disabled until their register and instrument mapping are supported.
 - Timed tabs follow the converted score. Chord sketches and fitted bars remain practice estimates.
 
+## Learn a skill, then use it in a song
+
+**Library** is an eight-lesson practice path, from open strings and chord changes to a complete song without next-chord guidance. Each lesson includes a specific playing goal and opens its own score directly in Studio. Eleven rhythm exercises cover downstrokes, upstrokes, skipped beats, muting and more. The guide and metronome are ready to use, and you can mark the lessons you have practised yourself.
+
+The lessons and the public song collection are built into the player. They do not need a local course folder, imported files or private account. Your own music and other learning materials are optional extras.
+
 ## How to use it
 
 **[Open Strum Lab](https://revaan-mishra.github.io/strum-lab/play/)** with your guitar in your hands. The numbers match the picture.
@@ -52,7 +58,7 @@ Browse **921 title-and-artist pairs** from Revaan Mishra’s curated collection,
 4. **Slow it down.** Choose a lower speed, such as 50%, until you can play it cleanly.
 5. **Loop the hard part.** Choose **Loop this change** to repeat one chord change. **Back to song** takes you out again.
 
-Your saved songs and practice history stay in your browser. [Read the full player’s guide](docs/PRACTICE.md).
+Your saved songs, lesson checks and practice history stay in your browser. [Read the full player’s guide](docs/PRACTICE.md).
 
 ## Move less
 

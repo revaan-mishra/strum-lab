@@ -21,7 +21,7 @@ Browser storage is separate across addresses and profiles. [Move your songs and 
 
 ## Run the optional local server
 
-The server adds folder indexing, integrated online chart lookup and optional macOS text recognition. From the repository root on macOS or Linux, use Python 3.11 or newer.
+The hosted Learning Library and public song collection require no local server. The optional server adds personal media indexing, integrated online chart lookup and optional macOS text recognition. Personal media appears in Library only when the local server actually has resources. From the repository root on macOS or Linux, use Python 3.11 or newer.
 
 ```sh
 python3 -m venv .venv

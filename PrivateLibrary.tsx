@@ -1,10 +1,10 @@
 import React, { useState as state } from "react";
-import { fetchCollection, libraryLink, likelyRepo } from "./collection";
+import { fetchCollection, libraryLink } from "./collection";
 
 // Connects this browser to the reader's private library. Needed once: afterwards
 // the library loads and updates by itself.
 export function PrivateLibrary({ ready }: any) {
-  const [repo, setRepo] = state(() => libraryLink()?.repo || likelyRepo()),
+  const [repo, setRepo] = state(() => libraryLink()?.repo || ""),
     [busy, setBusy] = state(false),
     [error, setError] = state("");
   async function submit(e: any) {
@@ -52,8 +52,8 @@ export function PrivateLibrary({ ready }: any) {
         />
       </label>
       <p>
-        Enter it once. This browser remembers it, sends it only to GitHub and
-        loads your songs on every visit.{" "}
+        For your own private repository only. This browser remembers the key,
+        sends it only to GitHub and loads those songs on every visit.{" "}
         <a
           href="https://github.com/revaan-mishra/strum-lab/blob/main/docs/CORPUS.md#use-it-on-any-device"
           target="_blank"

@@ -474,7 +474,7 @@ async function main() {
     const online = await setup(await browser.newContext(), librarySite);
     online.on("pageerror", (error) => errors.push(error.message));
     const form = online
-      .getByRole("region", { name: "Playable arrangements" })
+      .getByRole("dialog", { name: "Your data" })
       .getByRole("form", { name: "Your online library" });
     const connect = async (repo, key) => {
       await form.getByLabel("Repository", { exact: true }).fill(repo);
@@ -498,13 +498,14 @@ async function main() {
     const own = "player/strum-lab-library";
     await shelfCount(0);
     assert.deepEqual(libraryRequests, []);
+    await button(online, "Settings").click();
     await online
-      .getByRole("region", { name: "Playable arrangements" })
-      .getByText("Connect your online library")
+      .getByRole("dialog", { name: "Your data" })
+      .getByText("Connect a private GitHub library (optional)")
       .click();
     assert.equal(
       await form.getByLabel("Repository", { exact: true }).inputValue(),
-      own,
+      "",
     );
     await connect("not a repo", libraryKey);
     await form.getByText("Enter the repository as owner/name.").waitFor();

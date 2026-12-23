@@ -83,10 +83,6 @@ const LINK = "sl-library-link";
 export const libraryLink = (): Link | null => read(LINK, null);
 export const forgetLibrary = () => localStorage.removeItem(LINK);
 // On <owner>.github.io the owner's repository is the likely one.
-export const likelyRepo = () => {
-  const owner = location.hostname.match(/^([\w-]+)\.github\.io$/)?.[1];
-  return owner ? owner + "/strum-lab-library" : "";
-};
 export const LIBRARY_FILE = "Strum-Lab-Library.json.gz";
 // Returns null when the copy in this browser is already the latest.
 export async function fetchCollection(

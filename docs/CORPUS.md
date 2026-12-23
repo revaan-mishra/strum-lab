@@ -21,7 +21,7 @@ It reads `~/Downloads/Guitar Tabs Corpus` unless you name another folder, and ta
 
 **On your computer.** Run `python3 server.py --open`. The app finds the library by itself. For another location, set `STRUM_CORPUS` to the full path of the `.json.gz` file.
 
-**In the online player.** Open [Strum Lab](https://revaan-mishra.github.io/strum-lab/play/), go to **Settings → Choose library** and pick the `.json.gz` file. It is kept in that browser on that device. It is not uploaded, and it is not part of the chart backup. To avoid carrying the file to each browser, set up a private repository.
+**In the online player.** Open [Strum Lab](https://revaan-mishra.github.io/strum-lab/play/), go to **Settings → Choose library** and pick the `.json.gz` file. It is kept in that browser on that device. It is not uploaded, and it is not part of the chart backup. This is only for additional personal songs. The public songs and learning lessons do not require a library file or a private repository. To use a personal library on multiple browsers, you can optionally set up a private repository.
 
 ### Use it on any device
 
@@ -34,7 +34,7 @@ The website is public and has no login, so the library never goes on it. Keep th
    ```
 
 2. Make a [fine-grained access token](https://github.com/settings/personal-access-tokens/new). Under **Repository access** choose **Only select repositories** and pick that one repository. Under **Permissions** add **Contents: Read-only**. Save the token in your password manager.
-3. In the online player open **Songs → Connect your online library**, enter the token and choose **Connect library**.
+3. In the online player open **Settings → Connect a private GitHub library (optional)**, enter the token and choose **Connect library**.
 
 That is needed once in each browser. From then on your songs are there whenever you open the player, and a new upload arrives on the next visit. The browser remembers the token, so connect only on devices you trust. **Settings → Remove library** clears the songs and the token from a browser. Deleting the token on GitHub stops every browser from fetching again, but not the copies they already hold.
 

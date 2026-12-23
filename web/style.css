@@ -2546,3 +2546,206 @@ select {
 .privateLibrary button {
   justify-self: start;
 }
+
+.learningLibrary {
+  margin-bottom: 44px;
+}
+.learningIntro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 15px 28px;
+  margin-bottom: 24px;
+}
+.learningIntro h1 {
+  margin: 0;
+}
+.learningIntro p {
+  max-width: 58ch;
+  margin: 10px 0 0;
+}
+.learningIntro button,
+.learningOverviewActions a,
+.learningCardActions button,
+.learningCheck {
+  min-height: 44px;
+}
+.learningOverview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 32px;
+  padding: clamp(17px, 3vw, 32px);
+  border: 1px solid #ffc88f38;
+  border-radius: 16px;
+  background: linear-gradient(112deg, #32271e, #211f1a 68%, #1d211e);
+}
+.learningOverview h2 {
+  font-size: clamp(25px, 3vw, 38px);
+  letter-spacing: -0.7px;
+}
+.learningOverview h2 span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--gold);
+  font:
+    650 12px/1.4 system-ui,
+    sans-serif;
+}
+.learningOverview p {
+  margin: 9px 0 7px;
+  font-size: 13px;
+  color: #d8cbbd;
+}
+.learningOverview progress {
+  display: block;
+  width: min(100%, 270px);
+  height: 7px;
+  background: #ffffff26;
+  border: 0;
+  border-radius: 10px;
+  appearance: none;
+}
+.learningOverview progress::-webkit-progress-bar {
+  background: #ffffff26;
+  border-radius: inherit;
+}
+.learningOverview progress::-webkit-progress-value {
+  background: var(--gold);
+  border-radius: inherit;
+}
+.learningOverview progress::-moz-progress-bar {
+  background: var(--gold);
+  border-radius: inherit;
+}
+.learningOverviewActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+.learningOverviewActions a {
+  color: #efe4d7;
+}
+.learningSection {
+  margin-top: 34px;
+}
+.learningSection h2 {
+  scroll-margin-top: 20px;
+  font-size: clamp(29px, 3vw, 40px);
+  letter-spacing: -0.8px;
+}
+.learningSection > p {
+  margin: 7px 0 16px;
+}
+.learningStorageMessage:not(:empty) {
+  margin-bottom: 14px;
+  color: var(--gold);
+}
+.learningPath,
+.learningExercises {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.learningExercises {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.learningCard {
+  display: flex;
+  gap: 12px;
+  height: 100%;
+  padding: clamp(12px, 1.7vw, 20px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.learningStep {
+  display: grid;
+  flex: 0 0 28px;
+  place-items: center;
+  height: 28px;
+  border-radius: 50%;
+  background: #ffc88f1a;
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.learningCardBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.learningCard h3 {
+  font-size: 20px;
+  line-height: 1.25;
+}
+.learningCard p {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.learningCard .learningMetadata {
+  margin: 3px 0 8px;
+  color: var(--gold);
+  font-size: 12px;
+}
+.learningGoal strong {
+  margin-right: 3px;
+  color: var(--ink);
+  font-weight: 650;
+}
+.learningCardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 14px;
+  margin-top: auto;
+  padding-top: 5px;
+}
+.learningCardActions .outline {
+  padding: 7px 11px;
+  font-size: 13px;
+}
+.learningCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--soft);
+  font-size: 13px;
+  cursor: pointer;
+}
+.learningCheck input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  cursor: inherit;
+}
+.learningCheck:has(:checked) {
+  color: var(--ink);
+}
+@media (max-width: 850px) {
+  .learningOverview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .learningExercises {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .learningPath,
+  .learningExercises {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .learningOverviewActions a {
+    padding-inline: 0;
+  }
+  .learningSection {
+    margin-top: 28px;
+  }
+}

@@ -2,7 +2,7 @@
 
 # Your practice data
 
-Your saved songs, bookmarks and practice history stay in the browser profile for the app's address. The site also serves an explicitly curated public song catalog. Takes use IndexedDB. The public player, a local copy and any previous address have separate stores. [Move your data](docs/PRACTICE.md#take-your-practice-with-you) before switching.
+Your saved songs, bookmarks, self-reported lesson checks and practice history stay in the browser profile for the app's address. The Learning Library uses bundled original exercises and requires no local media, credentials or network service beyond loading the player. The site also serves an explicitly curated public song catalog. Takes use IndexedDB. The public player, a local copy and any previous address have separate stores. [Move your data](docs/PRACTICE.md#take-your-practice-with-you) before switching.
 
 Recording and microphone analysis happen in the browser. The static app has no account sync or recording upload. The showcase page at the site root loads its two typefaces from Google Fonts, which sees your IP address; the player does not. Backups can contain chart text and practice results. Audio downloads contain the captured take.
 

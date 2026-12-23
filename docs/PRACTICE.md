@@ -19,6 +19,12 @@ Search Home or Songs for a title or artist in the public collection. Choose a gu
 
 *Tab detail from an earlier build of Ode to Joy.* Pick the opening E twice. The number stays the same because your fretting hand has nothing to change.
 
+## Learn from the Library
+
+Open **Library** in the main navigation. The learning path contains eight guided stages: finding strings, chord changes, steady strums, a first song, offbeats, barre chords, scale and riff picking, and independent performance. Every stage has a playable chart and a concrete goal. Guided drills start with the metronome; the final stage uses Play Along without the next-grip prompts. The eleven separate rhythm exercises let you isolate particular strumming patterns.
+
+Check **Practiced** yourself when you have worked through a lesson. The next suggested lesson changes as you check them off. These are self-reported practice checks, not measured guitar proficiency. Use **Find a song** to apply the technique to one of the public arrangements. All lessons work in the browser without personal lesson files, a Mac app or a private account.
+
 ## One change, one finger
 
 Open **House of the Rising Sun** from **Songs**. The opening two bars of the 6/8 study go from Am to C. Try counting **ONE** two three **FOUR** five six while you pick.
@@ -86,6 +92,6 @@ Have a folder of song PDFs? The [converter](CORPUS.md) turns it into one private
 
 ## Take your practice with you
 
-**Settings → Export backup** saves your charts, bookmarks and practice results. In another browser or at a new address, choose **Settings → Merge backup**. Download recordings separately from **Practice history** on Home and keep your original backing files. Audio is excluded from the chart backup.
+**Settings → Export backup** saves your charts, bookmarks, self-reported lesson checks and practice results. In another browser or at a new address, choose **Settings → Merge backup**. Download recordings separately from **Practice history** on Home and keep your original backing files. Audio is excluded from the chart backup.
 
 [Run locally](SETUP.md) · [Privacy](../PRIVACY.md) · [Back to Strum Lab](../README.md)

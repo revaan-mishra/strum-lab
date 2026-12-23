@@ -2,6 +2,12 @@
 
 # What’s new
 
+## 23 December 2026 · Learn in the browser
+
+- **Learning Library.** Eight visible, progressive lessons with playing goals and eleven rhythm exercises that open in Studio. Guided lessons use a metronome; the final song opens in Play Along.
+- **Personal progress.** Mark the lessons you have practised; the next suggested lesson updates in your browser.
+- **Public-first.** Removed local-folder prompts and personal-library setup from the hosted learning and song-browsing screens. Personal collections remain optional in Settings.
+
 ## 23 December 2026 · The public song collection
 
 - **Search and play.** The curated public library includes 2,053 arrangements across 921 distinct title-and-artist pairs, grouped by song and instrument part.

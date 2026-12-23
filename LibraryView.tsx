@@ -15,7 +15,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 
-import { starter, warm, analyzeTempo, fromLesson } from "./engine";
+import { starter, analyzeTempo } from "./engine";
 
 import { read, write } from "./storage";
 
@@ -215,7 +215,7 @@ export function LibraryView({
                 ? info
                 : "Lessons and exercises"}
           </small>
-          <h1>{jam ? "Jam room" : "Guitar library"}</h1>
+          <h2>{jam ? "Jam room" : "Personal media"}</h2>
         </div>
         <button
           className="outline"
@@ -314,7 +314,7 @@ export function LibraryView({
           )}
           {item.kind === "Disc" && (
             <p>
-              Open externally from Downloads/Guitar/{item.path}. Disc images are
+              Open this disc image outside the app: {item.name}. Disc images are
               never mounted automatically.
             </p>
           )}
@@ -500,73 +500,6 @@ export function LibraryView({
             .filter((x: any) => x.group === item.group && x.id !== item.id)
             .map((x: any) => row({ x }))}
         </section>
-      )}
-      {!jam && !item && (
-        <details>
-          <summary>
-            Learning path · 8 stages and {Music.presets.length} rhythm exercises
-          </summary>
-          {[
-            "Open strings and finger control",
-            "Two-chord changes",
-            "Steady strumming",
-            "A complete song",
-            "Offbeats and muting",
-            "Barre chords and riffs",
-            "Scales and improvisation",
-            "Independent performance",
-          ].map((title, i) => (
-            <button
-              key={i}
-              className="entry"
-              onClick={() =>
-                open(
-                  [
-                    warm,
-                    fromLesson({ chart: Music.presets[2] }),
-                    fromLesson({ chart: Music.presets[0] }),
-                    starter,
-                    fromLesson({ chart: Music.presets[5] }),
-                    {
-                      ...starter,
-                      id: undefined,
-                      patterns: undefined,
-                      quality: undefined,
-                      name: "Build a barre",
-                      text: "Am F C G",
-                    },
-                    {
-                      ...starter,
-                      id: undefined,
-                      patterns: undefined,
-                      quality: undefined,
-                      name: "A minor pentatonic",
-                      unit: 1,
-                      text: "6:5 6:8 5:5 5:7 4:5 4:7 3:5 3:7 2:5 2:8 1:5 1:8",
-                    },
-                    song,
-                  ][i],
-                  { mode: i === 7 ? "Perform" : "Follow" },
-                )
-              }
-            >
-              {i + 1} · {title}
-            </button>
-          ))}
-          <h3>Rhythm exercises</h3>
-          {Music.presets.map((c: any) => (
-            <button
-              className="entry"
-              key={c.id}
-              onClick={() => open(fromLesson({ chart: c }), { loop: true })}
-            >
-              <span>
-                {c.name}
-                <em>{c.tip}</em>
-              </span>
-            </button>
-          ))}
-        </details>
       )}
       {!jam && book.length > 0 && (
         <details>

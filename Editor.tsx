@@ -13,7 +13,9 @@ import { fetchScoreFile } from "./scoreLink";
 
 export async function recognize(f: Blob) {
   if (location.hostname !== "127.0.0.1")
-    throw Error("Sheet recognition is available in the Mac app.");
+    throw Error(
+      "This browser player cannot read a PDF or image directly. Paste the chords or tab into Chart, or choose a Guitar Pro, MusicXML or text file.",
+    );
   const res = await fetch("/ocr", {
     method: "POST",
     headers: { "X-Strum": "local" },
@@ -151,6 +153,10 @@ export function Editor({ item, close, save }: any) {
           {busy ? "Reading…" : "Choose a file"}
           <input
             type="file"
+            accept={
+              ".gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl,.txt,.cho,.chordpro,.tab,.crd,.pro,audio/*,.flac" +
+              (location.hostname === "127.0.0.1" ? ",.pdf,image/*" : "")
+            }
             hidden
             disabled={busy}
             onChange={(e) => load(e.target.files[0])}

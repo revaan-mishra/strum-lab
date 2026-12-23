@@ -66,6 +66,12 @@ import { PrivateLibrary } from "./PrivateLibrary";
 import { Studio } from "./Studio";
 
 import { LibraryView } from "./LibraryView";
+import {
+  LearningLibrary,
+  practiceKey,
+  readPractice,
+  normalizePractice,
+} from "./LearningLibrary";
 
 import { Editor } from "./Editor";
 
@@ -114,7 +120,7 @@ function App() {
     [history, log] = useSaved("sl-history", []),
     [book, mark] = useSaved("sl-marks", []);
   const [library, setLib] = state<any[]>([]),
-    [info, setInfo] = state("Reading your Guitar folder…"),
+    [info, setInfo] = state(""),
     [edit, setEdit] = state<Song | null>(null),
     [query, search] = state(""),
     [initial, setInitial] = state<any>({}),
@@ -205,14 +211,17 @@ function App() {
     [collection, playableSaved, publicSongs],
   );
   function scan() {
-    if (location.hostname !== "127.0.0.1") {
-      setInfo("Use the Mac app to connect your Guitar folder.");
-      return;
-    }
-    setInfo("Reading your Guitar folder…");
-    fetch("/library")
-      .then((r) => r.json())
+    // Personal media is an optional loopback-server enhancement, never a
+    // prerequisite for the public learning library.
+    if (location.hostname !== "127.0.0.1") return;
+    setInfo("Reading personal media…");
+    fetch("/library", { headers: { "X-Strum": "local" } })
+      .then((r) => {
+        if (!r.ok) throw Error("Personal media unavailable");
+        return r.json();
+      })
       .then((l) => {
+        if (!Array.isArray(l)) throw Error("Invalid personal media list");
         setLib(l);
         setInfo(
           l.length
@@ -220,10 +229,10 @@ function App() {
                 " collections · " +
                 l.length +
                 " resources"
-            : "No files found in Downloads/Guitar.",
+            : "No personal media found.",
         );
       })
-      .catch(() => setInfo("Open the Mac app to connect your Guitar folder."));
+      .catch(() => setInfo("Personal media unavailable."));
   }
   effect(scan, []);
   effect(() => {
@@ -581,14 +590,20 @@ function App() {
               ),
             ]
           : book;
+      const nextPractice = normalizePractice([
+        ...readPractice(),
+        ...(d?.format === "SL2" ? normalizePractice(d.learningPractice) : []),
+      ]);
       writeBatch({
         "sl-songs": nextSongs,
         "sl-history": nextHistory,
         "sl-marks": nextMarks,
+        [practiceKey]: nextPractice,
       });
       setSongs(nextSongs);
       log(nextHistory);
       mark(nextMarks);
+      window.dispatchEvent(new StorageEvent("storage", { key: practiceKey }));
       say(
         `Backup merged: ${added.length} new songs saved. Existing songs kept.`,
       );
@@ -836,21 +851,6 @@ function App() {
                     Show more · {visibleSongs} of {matches.length} shown
                   </button>
                 )}
-                {!collection.length && (
-                  <div className="emptyState">
-                    <span>
-                      Have a converted song library? Add the file once and
-                      search it here.
-                    </span>
-                    {libraryInput("Add song library")}
-                  </div>
-                )}
-                {!collection.length && location.hostname !== "127.0.0.1" && (
-                  <details>
-                    <summary>Connect your online library</summary>
-                    {connectLibrary}
-                  </details>
-                )}
               </section>
               {!query.trim() && recommendedSection()}
             </Online>
@@ -864,22 +864,32 @@ function App() {
           />
         )}
         {page === "Library" && (
-          <LibraryView
-            key={page}
-            {...{
-              library,
-              info,
-              scan,
-              mark,
-              book,
-              open,
-              song,
-              say,
-              add,
-              setEdit,
-            }}
-            jam={false}
-          />
+          <>
+            <LearningLibrary open={open} onSongs={() => nav("Songs")} />
+            {library.length > 0 && location.hostname === "127.0.0.1" && (
+              <section
+                className="panel"
+                aria-label="Personal media on this computer"
+              >
+                <LibraryView
+                  key={page}
+                  {...{
+                    library,
+                    info,
+                    scan,
+                    mark,
+                    book,
+                    open,
+                    song,
+                    say,
+                    add,
+                    setEdit,
+                  }}
+                  jam={false}
+                />
+              </section>
+            )}
+          </>
         )}
       </main>
       {edit && <Editor item={edit} close={() => setEdit(null)} save={store} />}
@@ -914,6 +924,7 @@ function App() {
                 songs,
                 history,
                 marks: book,
+                learningPractice: readPractice(),
                 legacy: read("sl-backup", {}),
               })
             }
@@ -933,11 +944,11 @@ function App() {
             />
           </label>
         </div>
-        <h3>Song library</h3>
+        <h3>Personal song collection (optional)</h3>
         <p>
           {collection.length
             ? `${entries.filter((e) => e.source === "Collection").length} songs, ${collection.length} parts. The library stays on this device and is not part of the backup.`
-            : "Choose the Strum-Lab-Library.json.gz file made by the PDF converter. It stays in this browser and is never uploaded."}
+            : "The public songs and lessons are already included. Only choose a library if you want to add your own converted song collection. It stays in this browser."}
         </p>
         <div className="tools wrap">
           {libraryInput(
@@ -957,7 +968,7 @@ function App() {
         </div>
         {location.hostname !== "127.0.0.1" && (
           <details>
-            <summary>Connect your online library</summary>
+            <summary>Connect a private GitHub library (optional)</summary>
             {connectLibrary}
           </details>
         )}
