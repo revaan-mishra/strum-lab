@@ -257,8 +257,13 @@ export function Editor({ item, close, save }: any) {
           Tuning
           <select
             value={s.tuning || "Standard"}
-            onChange={(e) => change({ tuning: e.target.value })}
+            onChange={(e) =>
+              change({ tuning: e.target.value, offsets: undefined })
+            }
           >
+            {s.tuning && !["Standard", "Drop D"].includes(s.tuning) && (
+              <option>{s.tuning}</option>
+            )}
             <option>Standard</option>
             <option>Drop D</option>
           </select>

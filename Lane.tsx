@@ -89,9 +89,11 @@ export const Lane = React.memo(function Lane({
     <div className={"lane " + (numbers ? "" : "strumLane")}>
       {numbers && (
         <div className="strings" aria-hidden>
-          {[..."eBGDAE"].map((v, i) => (
-            <span key={i}>{v}</span>
-          ))}
+          {(events[0]?.stringNames?.slice().reverse() || [..."eBGDAE"]).map(
+            (v, i) => (
+              <span key={i}>{v}</span>
+            ),
+          )}
         </div>
       )}
       <div

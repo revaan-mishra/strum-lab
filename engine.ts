@@ -7,6 +7,7 @@ export type Event = {
   tick: number;
   duration: number;
   tech?: string;
+  stringNames?: string[];
   // Chord printed above this note, and the chord still sounding under it.
   chord?: string;
   over?: string;
@@ -195,6 +196,50 @@ export function quality(s: Song) {
   return s.quality || (s.patterns ? "Rhythm study" : "Chord sketch");
 }
 export const ticks = 960;
+// Semitone offsets are ordered thickest to thinnest, matching note.s.
+const tuningDeltas: Record<string, number[]> = {
+  Standard: [0, 0, 0, 0, 0, 0],
+  "Drop D": [-2, 0, 0, 0, 0, 0],
+  "Half-step down": [-1, -1, -1, -1, -1, -1],
+  "Whole step down": [-2, -2, -2, -2, -2, -2],
+  "Half-step up": [1, 1, 1, 1, 1, 1],
+  "Whole step up": [2, 2, 2, 2, 2, 2],
+  "Two steps down": [-4, -4, -4, -4, -4, -4],
+  "Drop D, whole step down": [-4, -2, -2, -2, -2, -2],
+  "Drop D, half-step down": [-3, -1, -1, -1, -1, -1],
+};
+export function tuningOffsets(
+  song: Pick<Song, "tuning" | "offsets">,
+): number[] {
+  const offsets = song.offsets ?? tuningDeltas[song.tuning || "Standard"];
+  if (
+    !Array.isArray(offsets) ||
+    offsets.length !== 6 ||
+    offsets.some((v) => !Number.isInteger(v) || Math.abs(v) > 12)
+  )
+    throw Error(
+      "This tuning needs six supported string offsets, thickest first.",
+    );
+  const known = song.tuning ? tuningDeltas[song.tuning] : undefined;
+  if (song.offsets && known && known.some((v, i) => v !== offsets[i]))
+    throw Error("The tuning label and string offsets disagree.");
+  return offsets.slice();
+}
+export function songStringNames(song: Song) {
+  return tuningOffsets(song).map((offset, i) =>
+    Music.noteName(Music.tunedMidi[i] + offset),
+  );
+}
+export function libraryCompatibility(song: Song): string | null {
+  if (song.part?.trim().toLowerCase() === "bass")
+    return "Bass part: the six-string guitar renderer cannot preserve this instrument’s tuning and register.";
+  try {
+    timeline(song);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : "Unsupported arrangement.";
+  }
+}
 export function timeline(song: Song) {
   let at = 0,
     section = "Start",
@@ -238,6 +283,8 @@ export function timeline(song: Song) {
         song.offsets.some((n) => !Number.isInteger(n) || Math.abs(n) > 12)))
   )
     throw Error("Check the title, chart, tempo and capo.");
+  const offsets = tuningOffsets(song);
+  const stringNames = offsets.some(Boolean) ? songStringNames(song) : undefined;
   const chart = song.text
     .replace(
       /\{(?:start_of_|s)(verse|chorus|bridge|intro|outro)\}/gi,
@@ -296,15 +343,12 @@ export function timeline(song: Song) {
       if (!(duration > 0)) throw Error("Invalid timing.");
       const notes = e.notes.map((n: Note) => ({
         ...n,
-        m:
-          n.m +
-          (song.capo || 0) -
-          (song.tuning === "Drop D" && !n.s ? 2 : 0) +
-          (song.offsets?.[n.s] || 0),
+        m: n.m + (song.capo || 0) + offsets[n.s],
       }));
       if (e.chord) over = e.chord;
       events.push({
         ...e,
+        stringNames,
         name: notes.length === 1 ? Music.noteName(notes[0].m) : e.name,
         notes,
         over,
@@ -315,13 +359,11 @@ export function timeline(song: Song) {
     }
   }
   if (
-    song.tuning === "Drop D" &&
-    events.some(
-      (e) => e.notes.some((n) => !n.s) && Object.hasOwn(Songs.shapes, e.name),
-    )
+    offsets.some((v) => v !== offsets[0]) &&
+    events.some((e) => Object.hasOwn(Songs.shapes, e.name))
   )
     throw Error(
-      "Use string and fret positions for Drop D chords that include the low string.",
+      "Use string and fret positions for chords in alternate tuning.",
     );
   if (!events.length || events.length > 6000)
     throw Error("Use 1 to 6,000 playable events.");

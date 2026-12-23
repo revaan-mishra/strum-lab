@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 
 import { soundStroke } from "./preview";
-import { timeline, type Event } from "./engine";
+import { timeline, songStringNames, type Event } from "./engine";
 
 import { Lane } from "./Lane";
 
@@ -1432,8 +1432,9 @@ export function Studio({
           )}
         </div>
         <p>
-          Standard tuning, thickest first · E2 A2 D3 G3 B3 E4. Mute the strings
-          to check for background noise, then pick one at a time.
+          {song.tuning || "String tuning"}, thickest first ·{" "}
+          {songStringNames(song).join(" ")}. Mute the strings to check for
+          background noise, then pick one at a time.
         </p>
 
         <button
@@ -1476,7 +1477,14 @@ const ChordChange = React.memo(function ChordChange({
   );
   const order = (kind: Movement["kind"]) =>
     kind === "keep" ? 0 : kind === "release" ? 1 : 2;
-  const stringNames = ["Low E", "A", "D", "G", "B", "High E"];
+  const stringNames = destination.stringNames || [
+    "Low E",
+    "A",
+    "D",
+    "G",
+    "B",
+    "High E",
+  ];
   const fingers = ["", "index", "middle", "ring", "pinky"];
   const label = (contacts: Contact[]) =>
     contacts.map(({ s, f }) => `${stringNames[s]}, fret ${f}`).join(" · ");
@@ -1615,7 +1623,7 @@ function ChordChart({
               {n?.f ? "" : n ? "○" : "×"}
             </text>
             <text x={xFor(s)} y={73 + rows * 36}>
-              {Music.strings[s]}
+              {event.stringNames?.[s] || Music.strings[s]}
             </text>
           </g>
         );

@@ -15,7 +15,7 @@ npm ci
 npm run build
 ```
 
-Open **web/index.html** in a current desktop browser for offline use. Keep the whole `web/` directory together, including the scripts, assets and license files. WebGL availability affects the 3D display, and browser permissions affect microphone access.
+Open **web/index.html** in a current desktop browser for basic offline practice. To search the public collection locally, serve the directory over HTTP using the local server below or run `python3 -m http.server 8080 --directory web` and open http://127.0.0.1:8080/. Keep the whole `web/` directory together, including the scripts, assets and license files. WebGL availability affects the 3D display, and browser permissions affect microphone access.
 
 Browser storage is separate across addresses and profiles. [Move your songs and results](PRACTICE.md#take-your-practice-with-you) before changing where you play.
 
@@ -62,6 +62,7 @@ npm run check:privacy
 npm run test:ui
 npm run test:local
 npm run test:corpus
+npm run test:catalog
 ```
 
 The UI suite uses local Chrome. For bundled Chromium run `npx playwright install chromium`, then use `BUNDLED_BROWSER=1 npm run test:ui`.

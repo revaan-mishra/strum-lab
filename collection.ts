@@ -10,7 +10,7 @@ export type Entry = {
   id: string;
   song: Song;
   parts: Song[];
-  source: "Collection" | "Saved" | "Built-in";
+  source: "Collection" | "Public collection" | "Saved" | "Built-in";
   name: string;
   artist: string;
 };
@@ -178,23 +178,36 @@ const entry = (parts: Song[], source: Entry["source"]): Entry => ({
   artist: normalizeSongText(parts[0].by),
 });
 
-export function buildEntries(collection: Song[], saved: Song[], built: Song[]) {
-  const groups = new Map<string, Song[]>();
-  for (const song of collection) {
-    const key = song.group || song.id!;
-    const list = groups.get(key);
-    if (list) list.push(song);
-    else groups.set(key, [song]);
-  }
-  const order = (song: Song) =>
-    song.id === song.group ? 0 : song.kind === "Rhythm" ? 1 : 2;
-  return [
-    ...saved.map((song) => entry([song], "Saved")),
-    ...[...groups.values()].map((parts) =>
+export function buildEntries(
+  collection: Song[],
+  saved: Song[],
+  built: Song[],
+  publicSongs: Song[] = [],
+) {
+  const grouped = (songs: Song[], source: Entry["source"]) => {
+    const groups = new Map<string, Song[]>();
+    for (const song of songs) {
+      const key = song.group || song.id!;
+      const list = groups.get(key);
+      if (list) list.push(song);
+      else groups.set(key, [song]);
+    }
+    const order = (song: Song) =>
+      song.id === song.group ? 0 : song.kind === "Rhythm" ? 1 : 2;
+    return [...groups.values()].map((parts) =>
       entry(
         parts.sort((a, b) => order(a) - order(b)),
-        "Collection",
+        source,
       ),
+    );
+  };
+  const privateIds = new Set([...collection, ...saved].map((s) => s.id));
+  return [
+    ...saved.map((song) => entry([song], "Saved")),
+    ...grouped(collection, "Collection"),
+    ...grouped(
+      publicSongs.filter((s) => !privateIds.has(s.id)),
+      "Public collection",
     ),
     ...built.map((song) => entry([song], "Built-in")),
   ];
@@ -224,7 +237,7 @@ export const choices = {
   kind: ["Tab", "Chords", "Rhythm", "Bass"],
   level: ["Easier", "Intermediate", "Advanced"],
   tuning: Object.keys(tunings),
-  source: ["Collection", "Saved", "Built-in"],
+  source: ["Public collection", "Collection", "Saved", "Built-in"],
 };
 const fits = {
   kind: (e: Entry, v: string) => e.parts.some((s) => kindOf(s) === v),
@@ -277,7 +290,7 @@ export const partFor = (e: Entry, filters: Filters) =>
 // Practice history repeats the song it was played from. Collection songs are kept
 // by id only, because browser storage for text is about 5 MB.
 export const slim = (song: Song) =>
-  song.group
+  song.group || (song as any).publicCatalog
     ? { id: song.id, name: song.name, by: song.by, part: song.part, ref: true }
     : song;
 export const partName = (song: Song) =>

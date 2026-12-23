@@ -2,9 +2,17 @@
 
 # What’s new
 
+## 23 December 2026 · The public song collection
+
+- **Search and play.** The curated public library includes 2,053 arrangements across 921 distinct title-and-artist pairs, grouped by song and instrument part.
+- **Quick loading.** A compressed metadata index loads first. Only the selected arrangement’s compressed shard is read for playback.
+- **Tuning.** Explicit string offsets now drive pitch and displayed string labels without applying Drop D twice. Bass parts remain visible with an availability notice.
+
+The public catalog is separate from personal saved songs and imported libraries.
+
 ## 22 December 2026 · Your library on any device
 
-- **Private online library.** Keep the converted library in your own private GitHub repository and connect the online player once with a read-only key. After that your songs load on every visit. The public site still contains none of it.
+- **Private online library.** Keep the converted library in your own private GitHub repository and connect the online player once with a read-only key. After that your songs load on every visit. Each reader’s private library remains separate from the public collection.
 
 [Set it up](docs/CORPUS.md#use-it-on-any-device)
 

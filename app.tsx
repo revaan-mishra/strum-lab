@@ -1,3 +1,9 @@
+import {
+  loadPublicIndex,
+  loadPublicSong,
+  isPublicEntry,
+  PublicEntry,
+} from "./publicCatalog";
 import React, { useState as state, useEffect as effect } from "react";
 
 import {
@@ -23,6 +29,7 @@ import {
   starter,
   warm,
   timeline,
+  libraryCompatibility,
   getLegacy,
   fromLesson,
 } from "./engine";
@@ -117,6 +124,25 @@ function App() {
     [visibleSongs, setVisibleSongs] = state(40),
     [collection, setCollection] = state<Song[]>([]),
     [filters, setFilters] = state(noFilters);
+  const [publicSongs, setPublicSongs] = state<PublicEntry[]>([]);
+  const [publicStatus, setPublicStatus] = state("Loading public collection…");
+  const [openingPublic, setOpeningPublic] = state("");
+  effect(() => {
+    let live = true;
+    loadPublicIndex()
+      .then((rows) => {
+        if (live) {
+          setPublicSongs(rows);
+          setPublicStatus("");
+        }
+      })
+      .catch((error) => {
+        if (live) setPublicStatus(error.message);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
   effect(() => {
     let live = true;
     loadCollection().then(async (list) => {
@@ -141,8 +167,8 @@ function App() {
     };
   }, []);
   const byId = React.useMemo(
-    () => new Map(collection.map((s) => [s.id, s])),
-    [collection],
+    () => new Map([...publicSongs, ...collection].map((s) => [s.id, s])),
+    [collection, publicSongs],
   );
   const playableSaved: Song[] = React.useMemo(
     () => songs.filter(valid),
@@ -175,8 +201,8 @@ function App() {
     );
   // Every place that lists songs reads from this one list.
   const entries = React.useMemo(
-    () => buildEntries(collection, playableSaved, catalog),
-    [collection, playableSaved],
+    () => buildEntries(collection, playableSaved, catalog, publicSongs),
+    [collection, playableSaved, publicSongs],
   );
   function scan() {
     if (location.hostname !== "127.0.0.1") {
@@ -230,6 +256,26 @@ function App() {
     window.scrollTo(0, 0);
   }
   function open(s: Song, opts: any = {}) {
+    if (isPublicEntry(s)) {
+      if (openingPublic) return;
+      setOpeningPublic(s.id!);
+      setPublicStatus("Opening " + s.name + "…");
+      loadPublicSong(s)
+        .then((loaded) => {
+          const issue = libraryCompatibility(loaded);
+          if (issue) throw Error(issue);
+          setPublicStatus("");
+          open(loaded, opts);
+        })
+        .catch((error) => {
+          setPublicStatus(
+            error.message || "This arrangement cannot be played.",
+          );
+          say(error.message || "This arrangement cannot be played.");
+        })
+        .finally(() => setOpeningPublic(""));
+      return;
+    }
     if (!valid(s))
       return say("This arrangement needs editing before playback.");
     if (!opts.limit) {
@@ -373,13 +419,22 @@ function App() {
       />
     </label>
   );
+  const publicBass = publicSongs.filter(
+    (s) => s.part?.trim().toLowerCase() === "bass",
+  ).length;
+  const publicSummary = `${(publicSongs.length - publicBass).toLocaleString()} public guitar arrangements ready${publicBass ? ` · ${publicBass} bass parts listed separately` : ""}`;
   function songLine(entry: Entry, i: number) {
     const s = partFor(entry, filters),
+      unsupported = isPublicEntry(s) && s.part?.trim().toLowerCase() === "bass",
       isSaved = entry.source === "Saved";
     return (
       <div className="songLine line" key={entry.id}>
         <div className="row">
-          <button className="entry grow" onClick={() => open(s)}>
+          <button
+            className="entry grow"
+            disabled={Boolean(openingPublic) || unsupported}
+            onClick={() => open(s)}
+          >
             {art(i)}
             <span className="grow">
               {s.name}
@@ -392,11 +447,16 @@ function App() {
                 {s.tuning && s.tuning !== "Standard" && <i>{s.tuning}</i>}
                 {!!s.capo && <i>Capo {s.capo}</i>}
                 {entry.source !== "Collection" && <i>{quality(s)}</i>}
+                {isPublicEntry(s) && <i>Arrangement {s.id?.slice(-8)}</i>}
+                {unsupported && <i>Unavailable for guitar</i>}
+                {isPublicEntry(s) && s.timed !== undefined && s.timed < 100 && (
+                  <i>Estimated timing</i>
+                )}
               </em>
             </span>
             <Play size={17} />
           </button>
-          {page === "Songs" && (
+          {page === "Songs" && !isPublicEntry(s) && (
             <button onClick={() => setEdit({ ...s })}>
               {isSaved ? "Edit" : "Adapt"}
             </button>
@@ -422,7 +482,15 @@ function App() {
             aria-label={"Parts of " + s.name}
           >
             {entry.parts.map((part) => (
-              <button key={part.id} onClick={() => open(part)}>
+              <button
+                key={part.id}
+                disabled={
+                  Boolean(openingPublic) ||
+                  (isPublicEntry(part) &&
+                    part.part?.trim().toLowerCase() === "bass")
+                }
+                onClick={() => open(part)}
+              >
                 {partName(part)}
               </button>
             ))}
@@ -433,7 +501,11 @@ function App() {
   }
   function playableEntry(s: Song, i: number, reason?: string) {
     return (
-      <button className="entry grow" onClick={() => open(s)}>
+      <button
+        className="entry grow"
+        disabled={Boolean(openingPublic)}
+        onClick={() => open(s)}
+      >
         {art(i)}
         <span className="grow">
           {s.name}
@@ -581,6 +653,9 @@ function App() {
               <Find q={query} set={search} text="Search for a song or artist" />
               <button className="primary">Find songs</button>
             </form>
+            <p role="status">
+              {publicStatus || `${publicSummary} · search titles or artists`}
+            </p>
             {query.trim() && (
               <section className="homeMatches" aria-label="Playable matches">
                 <h3>Playable matches</h3>
@@ -734,6 +809,10 @@ function App() {
                 className="playableSongs"
                 aria-label="Playable arrangements"
               >
+                <p role="status">
+                  {publicStatus ||
+                    `${publicSummary} · charts download when you press Play`}
+                </p>
                 <SongFilters
                   filters={filters}
                   set={setFilters}

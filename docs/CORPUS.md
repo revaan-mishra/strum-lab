@@ -2,7 +2,7 @@
 
 # Turn a folder of PDFs into a searchable song library
 
-One command reads every PDF in a folder and writes a single library file. The app searches that library as you type, filters it, and opens any part in Studio. Conversion happens on your device. Nothing is uploaded unless you choose to keep the library in your own private repository.
+One command reads every PDF in a folder and writes a single library file. The app searches that library as you type, filters it, and opens any part in Studio. Conversion happens on your device. Conversion never uploads anything. Keep your own library private unless you explicitly choose to publish a curated collection.
 
 ## Convert the folder
 
@@ -38,6 +38,12 @@ The website is public and has no login, so the library never goes on it. Keep th
 
 That is needed once in each browser. From then on your songs are there whenever you open the player, and a new upload arrives on the next visit. The browser remembers the token, so connect only on devices you trust. **Settings → Remove library** clears the songs and the token from a browser. Deleting the token on GitHub stops every browser from fetching again, but not the copies they already hold.
 
+## Public curated collection
+
+The online player also includes Revaan Mishra’s curated public collection. It searches the 2,053 indexed arrangements automatically, without a file import or private repository connection. The public bundle contains only the selected chart data and discovery metadata. Source PDFs, original backup files and private data are excluded.
+
+The public catalog can be rebuilt from an explicitly selected library with `python3 scripts/build-library.py <file>`. Run `npm run test:catalog` to validate every published chart and the shard hashes. Review the exact release scope before packaging any new data.
+
 ## Find a song
 
 Search on Home or Songs. Songs also has filters for type, level, tuning and source, each showing how many songs it would leave. A song with several guitars lists each one as its own button.
@@ -60,4 +66,4 @@ To check a library with the app’s own parser:
 node scripts/check-library.cjs "$HOME/Downloads/Guitar Tabs Corpus - Strum Lab Import/Strum-Lab-Library.json.gz"
 ```
 
-Keep the PDFs and the library private. Most published tabs are copyrighted, so the repository ignores these files and `npm run check:privacy` rejects them. [Privacy](../PRIVACY.md) · [Local setup](SETUP.md) · [Player’s guide](PRACTICE.md)
+Keep your source PDFs and personal library backups private. The repository rejects raw backup files; only the explicitly selected public collection is distributed as reviewed catalog assets. [Privacy](../PRIVACY.md) · [Local setup](SETUP.md) · [Player’s guide](PRACTICE.md)

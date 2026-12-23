@@ -2,7 +2,7 @@
 
 # Your practice data
 
-Songs, bookmarks and practice history stay in the browser profile for the app's address. Takes use IndexedDB. The public player, a local copy and any previous address have separate stores. [Move your data](docs/PRACTICE.md#take-your-practice-with-you) before switching.
+Your saved songs, bookmarks and practice history stay in the browser profile for the app's address. The site also serves an explicitly curated public song catalog. Takes use IndexedDB. The public player, a local copy and any previous address have separate stores. [Move your data](docs/PRACTICE.md#take-your-practice-with-you) before switching.
 
 Recording and microphone analysis happen in the browser. The static app has no account sync or recording upload. The showcase page at the site root loads its two typefaces from Google Fonts, which sees your IP address; the player does not. Backups can contain chart text and practice results. Audio downloads contain the captured take.
 
@@ -16,10 +16,10 @@ Importing a direct score link requests the file from its host in your browser. T
 
 ## PDF song collections
 
-The batch converter reads the selected PDF folder locally. It writes extracted text, generated song backups and a review report to a separate local directory. Optional OCR runs on the device. None of these files are part of the public app, and the converter makes no network requests.
+The batch converter reads the selected PDF folder locally. It writes extracted text, generated song backups and a review report to a separate local directory. Optional OCR runs on the device. These private files remain separate from the public app, and the converter makes no network requests. The separately approved public collection is distributed as sanitized chart shards and searchable title/artist metadata. Searching those titles runs in the browser. Selecting a chart requests its shard from the same host; no personal library or search history is sent.
 
 You can choose to keep the converted library in your own private GitHub repository. `scripts/library-upload.py` sends it there. The online player requests it from GitHub with the read-only access key you enter once. That key is stored unencrypted in the browser, like the library itself, so that later visits load without another step. It is sent only to GitHub and is left out of backups. **Remove library** deletes both.
 
-The local player can query the converted backup over its private same-origin loopback server and load one song at a time. Merging the backup copies the arrangements into the selected browser’s local storage. Treat the backup and review folder as private.
+The local player can read a converted backup over its private same-origin loopback server. Importing a personal library stores it in browser IndexedDB. Treat the backup and review folder as private.
 
 Product screenshots published in the repository use bundled studies and synthetic data.

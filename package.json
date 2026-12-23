@@ -4,12 +4,13 @@
   "scripts": {
     "build": "esbuild app.tsx --bundle --minify --legal-comments=linked --outfile=web/app.js",
     "site": "node scripts/site.cjs",
-    "test": "tsc --noEmit && node checks.cjs && node --test tests/rig.cjs tests/performance.cjs tests/surface.cjs tests/score-link.cjs tests/backup-storage.cjs",
-    "test:ui": "node ui-review.cjs && node tests/workflow.cjs",
+    "test": "tsc --noEmit && node checks.cjs && node --test tests/rig.cjs tests/performance.cjs tests/surface.cjs tests/score-link.cjs tests/backup-storage.cjs tests/library-compat.cjs",
+    "test:ui": "node ui-review.cjs && node tests/workflow.cjs && node tests/public-catalog.cjs",
     "start": "python3 server.py --open",
     "check:privacy": "node scripts/privacy.cjs",
     "test:local": "python3 tests/local.py",
-    "test:corpus": "python3 tests/corpus.py"
+    "test:corpus": "python3 tests/corpus.py",
+    "test:catalog": "python3 tests/library-pack.py && node scripts/check-public-library.cjs"
   },
   "dependencies": {
     "@coderline/alphatab": "1.5.0",

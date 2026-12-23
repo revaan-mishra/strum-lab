@@ -1032,7 +1032,7 @@ const GuitarMotion = (() => {
 
   function guide(e) {
     const f = fingersFor(e);
-    return ["Low E", "A", "D", "G", "B", "High E"].map((string, i) => {
+    return (e.stringNames || ["Low E", "A", "D", "G", "B", "High E"]).map((string, i) => {
       const n = e.notes.find((n) => n.s === i);
       const finger = n?.f && f ? +f[i] : 0;
       const action = !n ? "Skip" : n.f === 0 ? "Open" : "Fret " + n.f;

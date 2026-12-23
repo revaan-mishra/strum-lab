@@ -4,6 +4,8 @@
 
 [Open Strum Lab](https://revaan-mishra.github.io/strum-lab/play/) and find **Golden Hour**. Select **Learn**, then press Play. Space plays or pauses when the player has focus.
 
+Search Home or Songs for a title or artist in the public collection. Choose a guitar part to load its chart. Use the source, level and tuning filters to narrow the results. A chord sketch or fitted timing is an estimate; a timed score follows its written notation.
+
 ## Read the two sets of numbers
 
 **The tab tells you where.** The top line is high E, the thinnest string. A zero means play it open. A 3 on the B line means fret 3 on that string.

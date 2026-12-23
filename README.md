@@ -32,6 +32,14 @@ The chords aren’t the hard part of guitar. The half second between them is.
 
 Strum Lab is a guitar practice app for that half second. It runs in your browser, slows the music down around the change that trips you up, and shows both hands getting through it. Then it puts the change back in the song.
 
+## A song collection ready to play
+
+Browse **921 title-and-artist pairs** from Revaan Mishra’s curated collection, with **2,053 arrangements** including separate lead, rhythm and guitar parts. Open the player and search by song or artist. No library download, access key or account is required.
+
+- 2,026 guitar arrangements available in Studio.
+- 27 bass parts are listed for discovery, with playback disabled until their register and instrument mapping are supported.
+- Timed tabs follow the converted score. Chord sketches and fitted bars remain practice estimates.
+
 ## How to use it
 
 **[Open Strum Lab](https://revaan-mishra.github.io/strum-lab/play/)** with your guitar in your hands. The numbers match the picture.
@@ -44,7 +52,7 @@ Strum Lab is a guitar practice app for that half second. It runs in your browser
 4. **Slow it down.** Choose a lower speed, such as 50%, until you can play it cleanly.
 5. **Loop the hard part.** Choose **Loop this change** to repeat one chord change. **Back to song** takes you out again.
 
-Your songs and practice history stay in your browser. [Read the full player’s guide](docs/PRACTICE.md).
+Your saved songs and practice history stay in your browser. [Read the full player’s guide](docs/PRACTICE.md).
 
 ## Move less
 
@@ -91,7 +99,7 @@ Ten minutes a day beats an hour on Sunday. Your hands keep working out the movem
 
 | You have | Do this |
 | --- | --- |
-| A title or an artist | Search **Home**. Anything in the app or your library opens at once. **Search online** finds recording details and links to chart sites, but a recording alone can’t supply the guitar part. |
+| A title or an artist | Search **Home**. Search the public collection, built-in studies and your own saved arrangements. **Search online** finds recording details and links to chart sites, but a recording alone can’t supply the guitar part. |
 | Chords or tab as text | Paste it into **Quick import**. The timing is an estimate you can edit. |
 | A Guitar Pro or MusicXML file | Import it, or paste a direct link. The written rhythm is kept. |
 | A folder of PDFs | [Convert it with one command](docs/CORPUS.md) into a library you can search and filter as you type. It stays on your device. |
