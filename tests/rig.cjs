@@ -814,3 +814,52 @@ test("plucking fingers stay apart and bend like fingers", () => {
     player.pick.apply = apply;
   }
 });
+
+test("the plucking hand keeps the proportions seen in photos of players", () => {
+  const apply = player.pick.apply;
+  let posed, hand, elbow;
+  player.pick.apply = function (palm, joints, at, ...rest) {
+    posed = joints.map((c) => c.map((p) => p.clone()));
+    hand = palm.clone();
+    elbow = at.clone();
+    return apply.call(this, palm, joints, at, ...rest);
+  };
+  const degrees = (a, b) => (a.angleTo(b) * 180) / Math.PI;
+  const part = (c, k) => c[k + 1].clone().sub(c[k]);
+  try {
+    for (const thumb of [0, 1, 2]) {
+      // No digit locks straight or folds up at any point in its stroke.
+      for (let t = 0.6; t >= 0; t -= 0.02) {
+        const digits = [thumb, 3, 4, 5].map((s) => ({
+          s,
+          next: s,
+          since: t,
+          until: 0.6 - t,
+        }));
+        player.pluck({ ...neck, digits }, 0);
+        posed.forEach((c, i) => {
+          const bend = degrees(part(c, 0), part(c, 1));
+          assert.ok(
+            bend > (i ? 25 : 8) && bend < (i ? 112 : 54),
+            `digit ${i} bends ${bend} at ${t} with the thumb on ${thumb}`,
+          );
+        });
+      }
+      // The thumb leads the index finger along the strings, but stays near it.
+      const lead = posed[0][3].x - posed[1][3].x;
+      assert.ok(lead > 0.6 && lead < 1.5, `thumb leads by ${lead}`);
+      // Fingers sit side by side instead of fanning out.
+      for (const i of [1, 2, 3]) {
+        const gap = Math.abs(posed[i][3].x - posed[i + 1][3].x);
+        assert.ok(gap > 0.5 && gap < 0.8, `fingers ${i} and ${i + 1}: ${gap}`);
+      }
+      // Hand and forearm run in one line, seen from above.
+      const wrist = new THREE.Vector3(-0.02, -0.34, -0.25).applyMatrix4(hand);
+      const along = new THREE.Vector3(0, 0, 1).transformDirection(hand).setY(0);
+      const kink = degrees(along, wrist.sub(elbow).setY(0));
+      assert.ok(kink < 12, `wrist kinks ${kink}`);
+    }
+  } finally {
+    player.pick.apply = apply;
+  }
+});

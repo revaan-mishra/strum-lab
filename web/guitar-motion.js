@@ -1267,8 +1267,9 @@ const GuitarMotion = (() => {
   // the wrist is relaxed below high knuckles, and each finger reaches down in its
   // own plane of flexion. These values keep the joints near a real hand's rest.
   const PLUCK = (() => {
-    const yaw = 0.3,
-      dip = -0.27;
+    const yaw = 0.483,
+      dip = -0.26,
+      roll = 0.088;
     const forward = V(
       Math.sin(yaw) * Math.cos(dip),
       -Math.sin(dip),
@@ -1276,38 +1277,52 @@ const GuitarMotion = (() => {
     );
     const across = V(-Math.cos(yaw), 0, -Math.sin(yaw));
     const up = forward.clone().cross(across).normalize();
-    const knuckle = V(0, 3, 0.25);
+    across.applyAxisAngle(forward, roll);
+    up.applyAxisAngle(forward, roll);
+    const knuckle = V(0, 3.07, 0.3);
     const palm = M()
       .makeBasis(up.clone().cross(forward), up, forward)
       .setPosition(knuckle)
       .multiply(M().makeTranslation(0, 0, -4.15));
     const root = (i) => rest[i][0].clone().applyMatrix4(palm);
+    // Fingers rest side by side, so their tips gather around the middle one.
+    const middle = root(2),
+      gather = 0.62;
+    const along = (i) =>
+      middle.x -
+      (across.z * (-0.615 - middle.z) + across.y * (0.3 - middle.y)) /
+        across.x +
+      (2 - i) * gather;
     return {
       x: 24.2,
       palm,
       knuckle,
-      // Where a digit meets a string. Fingers never bend sideways to get there.
-      touch(i, z) {
-        if (!i) return V(3.1 - 0.85 * (1.025 - z), 0.24, z);
-        const r = root(i);
-        return V(r.x - (across.z * (z - r.z)) / across.x, 0.3, z);
-      },
+      // Where a digit meets a string: the thumb just ahead of the index finger,
+      // a little further ahead on the lower strings.
+      touch: (i, z) =>
+        i
+          ? V(along(i), 0.3, z)
+          : V(along(1) + 1.15 + 0.8 * (z - 0.615), 0.24, z),
       // The stroke comes from the big knuckle, in toward the palm. The thumb
       // moves the other way, past the string and off it.
       stroke: [
-        V(0.05, 0.2, -0.36),
+        V(0.05, 0.15, -0.3),
         ...Array(3).fill(V(-0.4 * Math.sin(yaw), 0.27, 0.4 * Math.cos(yaw))),
       ],
-      little: V(root(4).x + 0.42, 1.3, -0.95),
+      // The little finger only follows, loosely bent beside the ring finger.
+      little: V(along(4) + 0.05, 1.0, -1.3)
+        .sub(root(4))
+        .setLength(reach[4] * 0.86)
+        .add(root(4)),
       pole: V(Math.sin(yaw), 0.6, -Math.cos(yaw)),
-      thumbPole: V(0.3, 1, 0.3),
+      thumbPole: V(0.641, 1, 1.41),
       // Tendons are shared: a finger draws its neighbours along with it.
       pull: [
         [0, 0, 0, 0],
         [0, 0, 0.16, 0.04],
         [0, 0.14, 0, 0.26],
         [0, 0.04, 0.32, 0],
-        [0, 0, 0.24, 0.6],
+        [0, 0, 0.2, 0.45],
       ],
     };
   })();
@@ -1837,7 +1852,7 @@ const GuitarMotion = (() => {
         .makeTranslation(
           PLUCK.knuckle.x + idle * 0.02 * Math.sin(s * 0.7),
           PLUCK.knuckle.y + 0.03 * give + idle * 0.022 * Math.sin(s * 1.4),
-          PLUCK.knuckle.z + 0.09 * lean + idle * 0.02 * Math.sin(s * 0.9 + 1),
+          PLUCK.knuckle.z + 0.3 * lean + idle * 0.02 * Math.sin(s * 0.9 + 1),
         )
         .multiply(
           M().makeRotationFromEuler(

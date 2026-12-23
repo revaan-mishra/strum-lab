@@ -15,9 +15,9 @@ class HandRig {
     this.cam.lookAt(25.6, 0.7, 0.7);
     // Bare fingers are seen from the treble side, where thumb and tips all show.
     this.fingerCam = new T.OrthographicCamera(-4.5, 4.5, 4.5, -4.5, 0.1, 70);
-    this.fingerCam.position.set(15, 12, -6);
+    this.fingerCam.position.set(14.5, 10.5, -7.5);
     this.fingerCam.up.set(0, 0, -1);
-    this.fingerCam.lookAt(25, 0.7, 0.7);
+    this.fingerCam.lookAt(25, 0.8, 0.8);
     // A soft light beside that camera reaches the fingertips under the hand. It
     // is dark for every other view.
     this.fill = new T.DirectionalLight(0xffe9d6, 0);

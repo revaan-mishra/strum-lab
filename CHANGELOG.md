@@ -4,7 +4,7 @@
 
 ## 23 December 2026 · A calmer fingerstyle hand
 
-- **A relaxed hand.** High knuckles, a loose wrist and the thumb out ahead of the fingers. Fingers bend from the big knuckle in toward the palm and no longer run into each other.
+- **A relaxed hand.** Reworked against photos of fingerstyle players: a softly bent thumb close to the index finger, fingers side by side, and hand and forearm in one line. The close-up camera sits lower, so you see the length of each finger. Fingers bend from the big knuckle in toward the palm and no longer run into each other.
 - **Movement that flows.** Each finger settles on its string, plays, follows through and falls back. Neighbouring fingers are drawn along, and the palm gives a little instead of freezing between notes.
 - **Pick to fingers in one movement.** The hand and camera travel between the two styles instead of cutting, and short passages no longer flip back and forth. Chords brushed inside a fingerstyle passage keep the bare hand.
 - **Clearer fingertips.** A soft light in the close-up shows which finger plays.
